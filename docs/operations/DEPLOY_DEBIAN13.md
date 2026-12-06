@@ -33,7 +33,7 @@ chmod +x deploy-server.sh
 1. Verifica SO, disco y herramientas (`git`, `docker`, `docker compose`, `curl`, `openssl`, y `psql` si elegiste modo `host`). Si falta alguna, te pide confirmación antes de instalarla con `sudo apt-get`.
 2. Clona el repositorio (o hace `git pull` si ya existe) y conserva cualquier `.env` previo.
 3. Genera automáticamente secretos internos (`Jwt__SecretKey`, y `POSTGRES_PASSWORD` si elegiste `--db-mode docker`).
-4. Genera automáticamente certificados TLS autofirmados con SAN para tu IP LAN (`scripts/generate-dev-certs.sh`) si aún no existen.
+4. Genera automáticamente certificados TLS autofirmados con SAN para tu IP LAN (`scripts/generate-dev-certs.sh`) si aún no existen. En `--profile institutional`, si aún no hay `server.crt`/`server.key` institucionales, pregunta antes de generar autofirmados temporales (o permite `--allow-self-signed` en modo `--non-interactive`).
 5. Si configuras `TecNM_LoginControl`, ofrece extraer y guardar automáticamente la huella SHA-256 del certificado TLS (Nivel 3).
 6. Inicializa PostgreSQL 19 (`docker` o `init-host-db.sh`), compila `backend` y `frontend`, ejecuta **`--check-fonts`** (validando fuentes open-source embebidas dentro de Alpine Linux), importa plantillas PDF y branding (`--import-document-templates --import-document-branding`), levanta los contenedores y valida `/health` y `/api/health`.
 

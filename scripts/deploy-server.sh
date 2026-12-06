@@ -38,6 +38,7 @@ DRY_RUN=0
 SKIP_BUILD=0
 APPLY_MIGRATIONS=0
 WITH_DEMO_SEED=0
+ALLOW_SELF_SIGNED=0
 
 usage() {
   cat <<'EOF'
@@ -52,6 +53,7 @@ Opciones:
   --dir <carpeta>                     Carpeta destino al clonar (default: TecNM_SocialService)
   --env-file <ruta>                   Archivo de entorno (default: .env)
   --with-demo-seed                    Cargar datos demo (SOLO en --profile personal)
+  --allow-self-signed                 Permitir generar TLS autofirmado en --profile institutional (útil con --non-interactive)
   --apply-migrations                  Aplicar migraciones SQL pendientes en modo host
   --skip-build                        Omitir docker compose build
   --non-interactive                   Sin prompts (usa .env existente y defaults)
@@ -70,6 +72,7 @@ while [[ $# -gt 0 ]]; do
     --dir) TARGET_DIR="$2"; shift 2 ;;
     --env-file) ENV_FILE="$2"; shift 2 ;;
     --with-demo-seed) WITH_DEMO_SEED=1; shift 1 ;;
+    --allow-self-signed) ALLOW_SELF_SIGNED=1; shift 1 ;;
     --apply-migrations) APPLY_MIGRATIONS=1; shift 1 ;;
     --skip-build) SKIP_BUILD=1; shift 1 ;;
     --non-interactive) NON_INTERACTIVE=1; shift 1 ;;
@@ -430,8 +433,29 @@ ensure_tls() {
     return
   fi
 
+  local generate_self_signed=0
   if [[ "$PROFILE" == "personal" ]]; then
-    log "[TLS] Generando certificados autofirmados para pruebas (host=${SERVER_HOST_RESOLVED})..."
+    generate_self_signed=1
+  elif [[ "$ALLOW_SELF_SIGNED" -eq 1 ]]; then
+    log "[WARN] No se encontraron certificados TLS institucionales en '${tls_dir}'. Se generarán autofirmados (--allow-self-signed)."
+    generate_self_signed=1
+  elif [[ "$NON_INTERACTIVE" -eq 0 ]]; then
+    log "[WARN] No se encontraron certificados TLS institucionales en '${tls_dir}' (server.crt y server.key)."
+    local gen_opt=""
+    read -r -p "¿Deseas generar certificados autofirmados para continuar? [s/N]: " gen_opt
+    if [[ "$gen_opt" =~ ^[sSyY]$ ]]; then
+      generate_self_signed=1
+    else
+      echo "[ERROR] Coloca server.crt y server.key en '${tls_dir}' y vuelve a ejecutar el despliegue." >&2
+      exit 1
+    fi
+  else
+    echo "[ERROR] Faltan certificados TLS institucionales en '${tls_dir}' (server.crt y server.key). Colócalos o pasa --allow-self-signed." >&2
+    exit 1
+  fi
+
+  if [[ "$generate_self_signed" -eq 1 ]]; then
+    log "[TLS] Generando certificados autofirmados (host=${SERVER_HOST_RESOLVED})..."
     local cert_args=(--out "$tls_dir")
     if [[ "$SERVER_HOST_RESOLVED" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
       cert_args+=(--ip "$SERVER_HOST_RESOLVED")
@@ -439,9 +463,9 @@ ensure_tls() {
       cert_args+=(--host "$SERVER_HOST_RESOLVED")
     fi
     run_cmd bash "${PROJECT_ROOT}/scripts/generate-dev-certs.sh" "${cert_args[@]}"
-  else
-    echo "[ERROR] Faltan certificados TLS institucionales en '${tls_dir}' (server.crt y server.key)." >&2
-    exit 1
+    if [[ "$PROFILE" == "institutional" ]]; then
+      log "[WARN] Certificados autofirmados activos en perfil institucional. Los navegadores mostrarán advertencia hasta sustituirlos por el certificado oficial en '${tls_dir}'."
+    fi
   fi
 }
 
