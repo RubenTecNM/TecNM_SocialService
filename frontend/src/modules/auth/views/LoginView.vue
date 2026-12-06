@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { UiAlert, UiButton, UiCard, UiPageHeader, UiText, UiToggle } from '../../../shared/components'
+import { UiAlert, UiBrand, UiButton, UiCard, UiPageHeader, UiText, UiToggle } from '../../../shared/components'
 import { useTheme } from '../../../shared/composables/useTheme'
 
 const route = useRoute()
@@ -37,7 +37,7 @@ function goToLoginControl(): void {
 <template>
   <div class="login-page">
     <header class="login-header">
-      <UiText as="div" class="login-brand">TecNM<UiText as="small">Campus Monclova</UiText></UiText>
+      <UiBrand title="TecNM" subtitle="Campus Monclova" />
       <UiToggle v-model="dark" type="switch" label="Modo oscuro" class="theme" />
     </header>
     <main class="login-main">
@@ -87,8 +87,9 @@ function goToLoginControl(): void {
   background: var(--color-header-bg);
   border-bottom: 1px solid var(--color-border);
 }
-.login-brand { font-size: 22px; font-weight: 700; line-height: 1.3; }
-.login-brand small { display: block; color: var(--color-white); font-size: 12px; font-weight: 400; }
+.login-header :deep(.brand) { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.login-header :deep(.brand-logo) { height: 42px; filter: brightness(0) invert(1); }
+.login-header :deep(.brand small) { color: var(--color-white); font-size: 12px; font-weight: 400; margin-top: 2px; }
 .login-main { flex: 1; display: grid; place-items: center; padding: 48px 16px; }
 .login-card { width: min(100%, 480px); border-top: 4px solid var(--color-accent); }
 .login-body { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
@@ -98,8 +99,9 @@ function goToLoginControl(): void {
 .login-footer p { margin: auto; color: var(--color-white); }
 @media (max-width: 640px) {
   .login-header { padding: 12px 16px; gap: 10px; }
-  .login-brand { font-size: 18px; }
-  .login-brand small { font-size: 11px; }
+  .login-header :deep(.brand) { font-size: 17px; }
+  .login-header :deep(.brand-logo) { height: 34px; }
+  .login-header :deep(.brand small) { font-size: 11px; }
   .login-main { padding: 20px 12px; }
   .login-actions button { width: 100%; }
   .login-footer { padding: 14px 12px; font-size: 12px; }

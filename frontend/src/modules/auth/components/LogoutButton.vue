@@ -8,6 +8,7 @@ import { clearSession } from '../../../shared/composables/useSession'
 
 const router = useRouter()
 const isLoggingOut = ref(false)
+const loginControlUrl = (import.meta.env.VITE_LOGIN_CONTROL_URL || '').trim()
 
 async function endSession(): Promise<void> {
   isLoggingOut.value = true
@@ -19,8 +20,12 @@ async function endSession(): Promise<void> {
   } finally {
     clearSessionMarker()
     clearSession()
-    await router.replace({ name: 'login' })
-    isLoggingOut.value = false
+    if (loginControlUrl) {
+      window.location.assign(loginControlUrl)
+    } else {
+      await router.replace({ name: 'login' })
+      isLoggingOut.value = false
+    }
   }
 }
 
