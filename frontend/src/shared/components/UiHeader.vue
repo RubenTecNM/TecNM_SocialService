@@ -16,5 +16,6 @@ withDefaults(defineProps<BrandOptions & { items: NavigationItem[] }>(), { showTi
 
 <style scoped>
 .topbar { flex-wrap: wrap; }
+.topbar :deep(.brand-logo) { filter: brightness(0) invert(1); }
 .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-left: auto; }
 </style>

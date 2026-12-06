@@ -103,7 +103,7 @@ const name = ref('')
 - `MainLayout` vive en ruta padre autenticada. `RouterView` cambia únicamente contenido. Login queda fuera.
 - `UiShell` acepta `showHeader` y `showSidebar`; permite ambos, cualquiera o ninguno.
 - `UiHeader` y `UiSidebar` son independientes. Ambos aceptan `showTitle`, `showLogo`, `title`, `subtitle` y `logo`.
-- Logo predeterminado: `shared/assets/tecnm-isologo.svg`.
+- Logo predeterminado: `shared/assets/tecnm-isologo.svg` (transparente, `#1B396A` en modo claro y alto contraste invertido en modo oscuro y header oscuro).
 - Navegación acepta enlaces `{ label, to }` y grupos `{ label, children }` sin destino propio.
 - `to` acepta cualquier `RouteLocationRaw` de Vue Router.
 - Desplegables funcionan con teclado; Escape cierra grupo. Estado lateral permanece entre páginas hijas.

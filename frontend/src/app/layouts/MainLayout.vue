@@ -374,9 +374,8 @@ const roleDisplay = computed(() => {
   }
 
   .mobile-topbar__brand-wrap :deep(.brand-logo) {
-    width: 26px;
-    height: 34px;
-    padding: 2px;
+    width: auto;
+    height: 32px;
   }
 
   .mobile-topbar__brand-wrap :deep(.brand span) {

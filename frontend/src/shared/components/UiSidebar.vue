@@ -139,8 +139,8 @@ const emit = defineEmits<{ close: [] }>()
 }
 
 .ui-sidebar :deep(.brand-logo) {
-  width: 34px;
-  height: 46px;
+  width: auto;
+  height: 42px;
 }
 
 .ui-sidebar :deep(.brand small) {
