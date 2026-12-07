@@ -1,223 +1,353 @@
 # TecNM SSPP — Sistema de Servicio Social y Prácticas Profesionales
 
-Plataforma institucional web para la gestión integral, digitalización, seguimiento normativo y acreditación del **Servicio Social** y las **Prácticas Profesionales** (Productividad Laboral) en el Tecnológico Nacional de México (**TecNM**), implementada para el Instituto Tecnológico Superior de Monclova (**ITSM**).
+Plataforma institucional web para la gestión integral, digitalización, seguimiento normativo (SGC ISO 9001:2015) y acreditación del **Servicio Social** y las **Prácticas Profesionales** (Productividad Laboral) en el **Tecnológico Nacional de México (TecNM) — Campus Monclova (ITSM)**.
 
 ---
 
-Pruebas del flujo documental actualizado: [guía de entorno local](docs/LOCAL_DOCUMENT_TESTING.md). Carta de Presentación SS usa temporalmente carga de PDF firmado y revisión de Vinculación.
+## 🎯 Propósito y Alcance
 
-## 🎯 Propósito del Proyecto
+**TecNM SSPP** sustituye los flujos manuales dispersos en hojas de cálculo y expedientes físicos, centralizando en una sola plataforma auditable la operación del **Departamento de Gestión Tecnológica y Vinculación (DGTV)**:
 
-El proyecto **TecNM SSPP** moderniza y sustituye los flujos operativos manuales, dispersos en hojas de cálculo y expedientes físicos, centralizando la interacción entre estudiantes, dependencias receptoras y el Departamento de Gestión Tecnológica y Vinculación.
+- **Servicio Social (SS — 10 hitos / 480 h):** validación de elegibilidad ($\ge 70\%$ de créditos y vigencia IMSS), prellenado oficial de anexos PDF (**XVIII, XX, XXII R1–R3, XXIII, XXIV, XXV y Acta Individual**), emisión atómica de folios y constancia de liberación.
+- **Prácticas Profesionales (PP — 5 hitos / 200–480 h):** gestión de empresas, convenios vigentes, supervisores, evaluación laboral (**Anexo XVII**) y acreditación de créditos complementarios.
+- **Calidad, Reportes e Integración:** Sábana de Seguimiento (exportable a `.xlsx` / `.csv`), Estadístico y **Reporte 911.10**, control de **Producto No Conforme (PNC)**, **Estudio de Plantillas PDF versionadas**, bitácora inmutable de auditoría (`audit_logs`) y **API REST institucional** (`/api/v1/institutional/*`, OpenAPI/Swagger).
 
-### Objetivos Principales
+### Roles del Sistema
 
-1. **Gestión Integral de Servicio Social (SS):**
-   - Validación automática de prerrequisitos (avance reticular $\ge 70\%$ de créditos y vigencia de seguridad médica IMSS).
-   - Tramitación digital de formatos normativos del TecNM:
-     - **Anexo XVIII:** Solicitud formal de Servicio Social.
-     - **Anexo XX:** Carta compromiso institucional.
-     - **Anexo XXII:** 3 reportes bimestrales de avance acumulativo hasta completar 480 horas obligatorias (mínimo 6 meses).
-     - **Anexos XXIII y XXIV:** Evaluaciones cualitativas (evaluación externa de la empresa y autoevaluación del prestador).
-     - **Anexo XXV:** Evaluación de impacto social y actividades.
-   - Emisión automatizada de cartas de presentación, recepción de cartas de aceptación y terminación, y expedición de la constancia oficial de liberación.
-
-2. **Gestión de Prácticas Profesionales (PP):**
-   - Vinculación formal con empresas de los sectores privado, público y social.
-   - Control de convenios de estancia (200 a 480 horas convenidas), horarios y supervisores de área.
-   - Evaluación de desempeño laboral (**Anexo XVII**) y acreditación de los 2 créditos complementarios de Productividad Laboral.
-
-3. **Control Documental y Auditoría Institucional:**
-   - Expediente digital único por alumno para carga, dictamen y validación de archivos comprobatorios en formato PDF.
-   - Semaforización preventiva del padrón de alumnos (avisos de cumplimiento y estatus en tiempo real).
-   - Generación atómica y consecutiva de folios y oficios institucionales sin colisiones.
-   - Catálogo configurable de autoridades institucionales (directores, jefes de departamento y coordinadores) para membretes y firmas sin datos quemados en plantillas.
-   - Bitácora de auditoría completa con borrado lógico (*soft delete*) en todas las tablas transaccionales.
-
-### Actores del Sistema
-
-| Rol | Identificador | Responsabilidades Clave |
+| Rol | Identificador | Responsabilidades Principales |
 | :--- | :--- | :--- |
-| **Estudiante** | `student` | Consulta de elegibilidad, registro de solicitudes, descarga de formatos oficiales, carga de constancias y reportes bimestrales. |
-| **Oficial de Servicio Social** | `social_service_officer` | Dictamen de solicitudes, revisión de reportes bimestrales, validación de cartas de aceptación/terminación y trámite de liberación. |
-| **Coordinador de Prácticas** | `internship_coordinator` | Registro de convenios de estancia profesional, asignación de supervisores de empresa, validación de evaluaciones y acreditación de créditos. |
-| **Jefe de Vinculación / Depto.** | `department_head` | Gestión administrativa integral: usuarios, roles, catálogos, autoridades, plantillas, padrón, convenios, dictamen y firma de oficios oficiales. |
+| **Administrador** | `admin` | Gobierno completo del sistema, gestión de usuarios/roles (incluyendo `department_head`), configuración institucional y **Auditoría de Registros** exclusiva (`/api/audit-logs/records`). |
+| **Jefatura de Vinculación** | `department_head` | Gestión operativa integral de SS y PP, catálogos oficiales, periodos académicos, autoridades/logotipos, plantillas PDF, reportes 911, PNC, usuarios operativos y bitácora de eventos. |
+| **Encargado de Servicio Social** | `social_service_officer` | Dictamen de solicitudes SS, revisión documental de 10 hitos, reportes bimestrales y plantillas de SS. |
+| **Coordinador de Prácticas** | `internship_coordinator` | Gestión de convenios y estancias PP, dictamen de 5 hitos, evaluación Anexo XVII y plantillas de PP. |
+| **Estudiante** | `student` | Consulta de elegibilidad y vigencia IMSS, apertura de trámite, descarga de formatos prellenados y carga de evidencias PDF. |
+| **Acceso Básico** | `default` | Rol inicial automático al ingresar por primera vez vía SSO hasta ser vinculado o promovido. |
 
 ---
 
-## 🛠️ Tecnologías Utilizadas
+## 🏗️ Arquitectura y Funcionamiento del Sistema
 
-El sistema está diseñado bajo un modelo desacoplado: una API REST modular en el backend y una Single-Page Application (SPA) reactiva en el frontend.
+### 1. Arquitectura General (Cliente-Servidor Multicapa + Red Docker + PostgreSQL 19)
 
-### Backend
+```mermaid
+flowchart TB
+    USR["Navegador Institucional (HTTPS :6070)"]
+    LC["TecNM_LoginControl (SSO Google / Microsoft)"]
+    ZIP["API Externa Códigos Postales (Zippopotam.us)"]
+    EXT["Otros Módulos Campus (Servicios Escolares / Titulación / SIE)"]
 
-- **Runtime & Lenguaje:** [.NET 10](https://dotnet.microsoft.com/) / C# 13.
-- **Framework Web:** ASP.NET Core Web API.
-- **ORM & Persistencia:** [Entity Framework Core 10](https://learn.microsoft.com/ef/core/) con proveedor PostgreSQL (`Npgsql.EntityFrameworkCore.PostgreSQL`).
-- **Seguridad & Autenticación:** 
-  - Emisión de JWT institucional encapsulado en cookies `HttpOnly`, `SameSite=Lax` y `Secure` (`auth_token`).
-  - Cookie preventiva no-sensible `session_exp` para sincronización de sesión con el cliente.
-  - Hashing seguro de credenciales y middleware de autorización basado en roles y políticas.
-- **Inyección de Dependencias:** Contenedor nativo de .NET (`Microsoft.Extensions.DependencyInjection`).
-- **Configuración:** `Microsoft.Extensions.Configuration` con soporte para variables de entorno y `dotnet user-secrets`.
+    subgraph HOST["Servidor Debian 13 (Host)"]
+        subgraph NET["Red Interna Docker: tecnm_app_net"]
+            FE["tecnm_frontend (Vue 3 SPA + Nginx TLS 1.2/1.3)"]
+            BE["tecnm_backend (.NET 10 API + SignalR + Motor PDF)"]
+            VOL[("tecnm_storage_data (/app/storage)")]
+        end
+        PG_M[("PostgreSQL 19 Nativo (Primario OLTP + Triggers Auditoría)")]
+        PG_R[("PostgreSQL 19 Réplica Opcional (Hot Standby OLAP)")]
+        MON["Perfil monitoring: cAdvisor (:8081) + Prometheus (:9090)"]
+    end
 
-### Frontend
-
-- **Framework:** [Vue 3](https://vuejs.org/) utilizando la Composition API (`<script setup lang="ts">`).
-- **Lenguaje:** [TypeScript](https://www.typescriptlang.org/) con tipado estricto.
-- **Herramienta de Construcción:** [Vite](https://vitejs.dev/) para desarrollo ultrarrápido y compilación optimizada.
-- **Enrutamiento:** [Vue Router 4](https://router.vuejs.org/) con rutas modulares descentralizadas y carga perezosa (*lazy loading*).
-- **Comunicación HTTP:** [Axios](https://axios-http.com/) configurado con `withCredentials: true`, interceptores de expiración (401) y manejo transversal de errores.
-- **Iconografía:** [Lucide Vue Next](https://lucide.dev/).
-- **Visualización de Datos:** Chart.js y `vue-chartjs` para indicadores y semáforos de cumplimiento.
-- **Exportación de Documentos:** SheetJS (`xlsx`) para exportación/importación de padrones y `jsPDF` / `jspdf-autotable` para reportes.
-- **Estilos & Diseño:** CSS nativo estructurado sobre tokens semánticos globales, compatibilidad Dark/Light Mode y componentes modulares basados en principios de diseño del TecNM (sin acoplamiento a frameworks CSS pesados).
-
-### Base de Datos
-
-- **Motor:** [PostgreSQL 16+](https://www.postgresql.org/).
-- **Estándar de Nomenclatura:** Tablas y columnas en inglés técnico bajo `snake_case`.
-- **Identificadores:** `id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY`.
-- **Auditoría Estándar (6 columnas transversales):** `created_by`, `updated_by`, `deleted_by`, `created_at`, `updated_at`, `deleted_at`.
-- **Integridad y Rendimiento:** Constraints de llave foránea explícitas (`fk_{tabla}__{destino}`), índices en todas las FKs (`idx_{tabla}__{columna}`) y bloque transaccional idempotente en scripts DDL.
-
----
-
-## 📁 Estructura del Proyecto
-
-### Estructura Global
-
-```text
-tecnm-sspp/
-├── README.md                      # Documentación principal del repositorio
-├── AGENTS.md                      # Punto de entrada y contexto maestro para Agentes IA
-├── .gitignore                     # Exclusiones de Git
-├── backend/                       # API REST modular en .NET 10 + EF Core + PostgreSQL
-├── frontend/                      # SPA en Vue 3 + TypeScript + Vite
-├── database/
-│   ├── README.md                  # Explicación de esquemas y convenciones de BD
-│   ├── design/                    # Borrador del esquema relacional (schema.sql, README.md)
-│   ├── seed/                      # Datos demo y usuarios de desarrollo (01_dev_users.sql)
-│   └── legacy/                    # Referencia histórica de SET_MX (SQL Server) — SOLO CONSULTA
-├── docs/
-│   ├── architecture/              # Estándares (AUTH.md, BACKEND, FRONTEND)
-│   ├── specs/                     # Contratos canónicos y especificaciones funcionales
-│   ├── plans/                     # Planes de implementación técnica por fases
-│   ├── legacy-db/                 # Documentación del esquema previo (85 tablas)
-│   └── sources/                   # Formatos oficiales PDF/Excel y fuentes normativas
-└── scripts/                       # Utilidades de automatización y verificación
+    USR -- "HTTPS + WebSocket" --> FE
+    FE -- "/api, /auth/remote-login, /api/hubs/sspp" --> BE
+    EXT -- "HTTPS + X-Api-Key (/api/v1/institutional)" --> FE
+    BE -- "POST /api/modules/exchange & validate-session" --> LC
+    BE -- "GET /mx/{cp}" --> ZIP
+    BE -- "TecNMDbContext (R/W)" --> PG_M
+    BE -- "TecNMReadOnlyDbContext (Fallback automático)" --> PG_R
+    PG_M -. "Streaming Replication (WAL)" .-> PG_R
+    BE --> VOL
+    MON -. "Métricas CPU/RAM/PIDs (127.0.0.1)" .-> NET
 ```
 
-### Arquitectura Backend (`backend/`)
+### 2. Flujo de Autenticación Federada (`TecNM_LoginControl` SSO)
 
-Sigue el patrón **Vertical Slice** (*Screaming Architecture*), organizando el código por capacidades de negocio en lugar de capas técnicas horizontales:
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Usuario Institucional
+    participant LC as TecNM_LoginControl
+    participant FE as Nginx (:6070)
+    participant BE as TecNM.Api (/auth/remote-login)
+    participant DB as PostgreSQL 19
 
-```text
-backend/
-├── Core/
-│   └── Entities/                  # Entidades de dominio compartidas (POCOs / EF Core)
-├── Data/
-│   └── TecNMDbContext.cs          # DbContext con mapeo relacional a PostgreSQL
-├── Modules/                       # Slices verticales de negocio
-│   └── Auth/                      # Rebanada vertical de Autenticación
-│       ├── specs/                 # Especificaciones locales y contratos del slice
-│       ├── AuthController.cs      # Thin Controller (enrutamiento HTTP y códigos de estado)
-│       ├── AuthService.cs         # Fat Service (reglas de negocio, JWT y persistencia)
-│       └── AuthDTOs.cs            # Contratos de entrada y salida desacoplados
-├── Properties/
-│   └── launchSettings.json        # Perfiles de ejecución local
-├── appsettings.json               # Configuración base de la aplicación
-├── TecNM.Api.csproj               # Archivo de proyecto .NET 10
-└── Program.cs                     # Registro de servicios, DI y configuración de pipeline HTTP
+    U->>LC: Inicia sesión institucional y elige módulo SSPP
+    LC-->>U: Redirige a /auth/remote-login?ticket=<hex64>
+    U->>FE: GET /auth/remote-login?ticket=...
+    FE->>BE: Proxy interno
+    BE-->>U: Cookie HttpOnly module_state + redirección a /authorize?ticket&moduleId&state
+    LC-->>U: Redirige a /auth/remote-login?code=<hex64>&state=<hex64>
+    U->>FE: GET /auth/remote-login?code=...&state=...
+    FE->>BE: Proxy interno (valida state == cookie module_state)
+    BE->>LC: POST /api/modules/exchange (X-Module-Id, X-Api-Key, code)
+    LC-->>BE: Identidad verificada (correo, nombre, matrícula)
+    BE->>DB: Aprovisiona usuario local y consulta roles activos
+    BE-->>U: Cookie JWT HttpOnly + Secure (auth_token) y redirección a /
 ```
 
-### Arquitectura Frontend (`frontend/`)
+### 3. Ciclo Operativo de Expedientes y Notificaciones en Tiempo Real (SignalR)
 
-Estructura modular con enrutamiento descentralizado y componentes reutilizables:
-
-```text
-frontend/
-├── public/                        # Recursos estáticos globales (logos, favicon)
-├── src/
-│   ├── app/                       # Inicialización de la SPA
-│   │   ├── router/                # Agregador central de rutas modulares
-│   │   ├── App.vue                # Componente raíz
-│   │   └── main.ts                # Bootstrap de la aplicación Vue
-│   ├── modules/                   # Slices verticales del frontend
-│   │   └── auth/                  # Módulo de Autenticación
-│   │       ├── api/               # Llamadas Axios al módulo
-│   │       ├── specs/             # Especificaciones locales del slice
-│   │       ├── types/             # Tipos e interfaces TypeScript del módulo
-│   │       ├── views/             # Vistas principales (LoginView.vue)
-│   │       ├── routes.ts          # Definición de rutas con lazy loading
-│   │       └── index.ts           # Barrel export (API pública del slice)
-│   └── shared/                    # Capa transversal y componentes reutilizables
-│       ├── api/                   # Cliente Axios central con interceptores y credenciales
-│       ├── components/            # Design System (UiBasePage, UiCard, UiButton, etc.)
-│       ├── composables/           # Lógica reactiva compartida (useTheme, etc.)
-│       ├── layouts/               # Layouts principales (MainLayout, AuthLayout)
-│       └── styles/                # Tokens CSS semánticos y temas (Dark/Light)
-├── package.json                   # Dependencias y scripts de pnpm
-├── tsconfig.json                  # Configuración estricta de TypeScript
-└── vite.config.ts                 # Configuración del bundler y alias de imports
+```mermaid
+flowchart LR
+    A["Estudiante registra trámite SS / PP"] --> B["Descarga anexos PDF prellenados (versión fija al expediente)"]
+    B --> C["Sube evidencia PDF firmada"]
+    C --> D["SignalR (/api/hubs/sspp) notifica a bandeja de Vinculación"]
+    D --> E{"Revisor dictamina (bloqueo presencia activo)"}
+    E -- "Rechazado" --> F["Notificación en vivo al alumno con observación"] --> C
+    E -- "Aprobado" --> G{"¿Todos los hitos completos?"}
+    G -- "No" --> B
+    G -- "Sí" --> H["Folio atómico, Constancia de Liberación, Acta Individual y API 911/Integración"]
 ```
 
-### Esquema de Base de Datos (`database/`)
+---
 
-El modelo relacional activo en [`database/design/schema.sql`](file:///c:/Dev/tecnm-sspp/database/design/schema.sql) se organiza en 3 capas de dominio:
+## 🗄️ Modelo de Base de Datos (PostgreSQL 19 — 3FN)
 
-1. **Núcleo Compartido (Shared Core):**
-   - `roles`, `users`, `user_roles`: Autenticación institucional y control de acceso.
-   - `careers`, `academic_periods`: Catálogo de carreras y ciclos escolares.
-   - `student_import_batches`, `students`: Padrón y expediente estudiantil centralizado.
-   - `companies`, `company_supervisors`: Dependencias receptoras y tutores externos.
-   - `institutional_authorities`: Catálogo de autoridades para membretes dinámicos.
-   - `document_series`: Generador atómico de folios y secuencias institucionales.
-   - `expedient_documents`: Metadatos y control de aprobación de documentos digitales.
-2. **Dominio Servicio Social:**
-   - `social_services`: Registro maestro del trámite (fechas, horas, folios y estado).
-   - `social_service_applications`: Detalle de la solicitud (Anexo XVIII).
-   - `social_service_commitments`: Formalización de carta compromiso (Anexo XX).
-   - `social_service_bi_monthly_reports`: Entregas bimestrales de 160h (Anexo XXII).
-   - `social_service_evaluations`: Evaluaciones cualitativas (Anexos XXIII y XXIV).
-   - `social_service_activity_assessments`: Evaluación de impacto social (Anexo XXV).
-3. **Dominio Prácticas Profesionales:**
-   - `internships`: Registro maestro del trámite (200-480h, horario y estado).
-   - `internship_evaluations`: Evaluación de productividad laboral (Anexo XVII).
+El esquema canónico ([database/design/schema.sql](database/design/schema.sql)) cuenta con **35 tablas** en `snake_case`, auditoría transversal (`created_*`, `updated_*`, `deleted_*`), 17 triggers `trg_audit_*` hacia `audit_logs` (*append-only*) y control de migraciones en `schema_migrations`.
+
+### Diagrama ER 1 — Núcleo de Seguridad, Catálogos, Padrón y Vinculación
+
+```mermaid
+erDiagram
+    roles ||--o{ user_roles : "asigna"
+    users ||--o{ user_roles : "posee"
+    users ||--o| students : "vincula_cuenta"
+    careers ||--o{ students : "pertenece"
+    student_import_batches ||--o{ students : "importa"
+    academic_periods ||--o{ student_import_batches : "periodo_carga"
+    companies ||--o{ company_supervisors : "tiene"
+    companies ||--o{ agreements : "suscribe"
+
+    roles {
+        bigint id PK
+        varchar name UK
+    }
+    users {
+        bigint id PK
+        varchar username UK
+        varchar email UK
+        varchar full_name
+        boolean is_active
+    }
+    careers {
+        bigint id PK
+        varchar code UK
+        varchar name
+        int total_credits
+    }
+    academic_periods {
+        bigint id PK
+        varchar code UK
+        varchar name
+        varchar school_year
+        date start_date
+        date end_date
+        boolean is_active
+    }
+    students {
+        bigint id PK
+        varchar control_number UK
+        varchar curp UK
+        bigint career_id FK
+        bigint user_id FK
+        int current_semester
+        numeric credits_percentage
+    }
+    companies {
+        bigint id PK
+        varchar name
+        varchar rfc
+        varchar sector
+        varchar postal_code
+    }
+    agreements {
+        bigint id PK
+        bigint company_id FK
+        varchar agreement_number UK
+        date signed_date
+        date expiration_date
+    }
+```
+
+### Diagrama ER 2 — Trámites (SS / PP), Expediente Documental, Plantillas PDF y Calidad
+
+```mermaid
+erDiagram
+    students ||--o{ social_services : "realiza"
+    academic_periods ||--o{ social_services : "ciclo"
+    social_service_programs ||--o{ social_services : "programa"
+    companies ||--o{ social_services : "dependencia"
+    activity_types ||--o{ social_services : "actividad"
+
+    social_services ||--o| social_service_applications : "anexo_XVIII"
+    social_services ||--o| social_service_commitments : "anexo_XX"
+    social_services ||--o{ social_service_bi_monthly_reports : "anexo_XXII_R1_R3"
+    social_services ||--o{ social_service_evaluations : "anexos_XXIII_XXIV"
+    social_services ||--o| social_service_activity_assessments : "anexo_XXV"
+    social_services ||--o{ social_service_follow_up_reviews : "seguimiento"
+
+    students ||--o{ internships : "realiza"
+    academic_periods ||--o{ internships : "ciclo"
+    companies ||--o{ internships : "empresa"
+    agreements ||--o{ internships : "convenio"
+    internships ||--o| internship_evaluations : "anexo_XVII"
+
+    document_templates ||--o{ document_template_versions : "versiones"
+    document_template_versions ||--o{ document_template_assignments : "fija_en_tramite"
+    document_template_versions ||--o{ document_template_activations : "historial_activacion"
+    document_template_versions ||--o{ document_template_logos : "zonas_logo"
+    document_logos ||--o{ document_template_logos : "imagen_png"
+
+    social_services ||--o{ document_template_assignments : "pin_ss"
+    internships ||--o{ document_template_assignments : "pin_pp"
+
+    social_services {
+        bigint id PK
+        bigint student_id FK
+        bigint period_id FK
+        varchar status
+        int accumulated_hours
+        varchar release_certificate_folio
+    }
+    internships {
+        bigint id PK
+        bigint student_id FK
+        bigint period_id FK
+        bigint agreement_id FK
+        varchar status
+        int agreed_hours
+    }
+    document_templates {
+        varchar key PK
+        varchar area
+        varchar mode
+        bigint active_version_id FK
+    }
+    document_template_versions {
+        bigint id PK
+        varchar template_key FK
+        varchar sha256
+        jsonb layout
+        timestamptz published_at
+    }
+```
+
+> **Tablas transversales adicionales:** `expedient_documents`, `tramite_status_logs`, `non_conformances`, `institutional_authorities`, `document_series`, `distributed_transaction_logs`, `audit_logs` y `schema_migrations`. Detalle completo en [database/design/README.md](database/design/README.md).
 
 ---
 
-## 🤖 Desarrollo Guiado por Especificaciones (Spec-Driven Development - SDD)
+## 🚀 Guía para Levantar el Sistema
 
-El desarrollo en este repositorio se rige estrictamente por **Spec-Driven Development**:
+### Opción A — Servidor Debian 13 (Producción Institucional o Servidor Personal de Pruebas)
 
-1. **Especificación Primero:** Antes de programar o modificar código en cualquier módulo, se redactan o actualizan los requerimientos en su carpeta local `specs/` o en `docs/specs/`.
-2. **Contexto Aislado:** Casos de uso, contratos DTO y reglas de negocio residen dentro de cada rebanada vertical para garantizar máxima claridad a desarrolladores y agentes de IA.
-3. **Contrato como Fuente de Verdad:** Cuando un cambio impacta endpoints, DTOs o cookies, el contrato en [`docs/specs/auth.spec.md`](file:///c:/Dev/tecnm-sspp/docs/specs/auth.spec.md) se actualiza antes de modificar backend o frontend.
-4. **Regla de Redacción:** Documentación y especificaciones concisas, directas y sin explicaciones superfluas (alineadas a la skill `caveman`).
+> Requisitos: Debian 13 con Docker Engine + Compose v2 y PostgreSQL 19 nativo (guía detallada en [docs/operations/DEPLOY_DEBIAN13.md](docs/operations/DEPLOY_DEBIAN13.md)).
 
-### Skills Recomendadas para Agentes
+1. **Clonar el repositorio y ejecutar el orquestador:**
+   ```bash
+   git clone https://github.com/RubenTecNM/TecNM_SocialService.git
+   cd TecNM_SocialService
 
-- **`caveman`:** Respuestas y redacción técnica directa, sin relleno.
-- **`ponytail`:** Solución mínima, limpia y mantenible (evita sobreingeniería).
-- **`frontend-design`:** Dirección estética y apego a la identidad visual institucional.
-- **`ui-ux-pro-max`:** Patrones de interacción, accesibilidad, semántica y diseño responsivo.
+   # En servidor personal de pruebas (genera TLS autofirmado automático):
+   bash scripts/deploy-server.sh deploy --profile personal --db-mode host
+
+   # En servidor institucional (usa certs propios o pregunta antes de generar autofirmados):
+   bash scripts/deploy-server.sh deploy --profile institutional --db-mode host
+   ```
+   El script valida requisitos, genera `.env` y `Jwt__SecretKey`, prepara TLS, inicializa PostgreSQL 19 con `schema.sql` + `00_production_bootstrap.sql`, compila imágenes, verifica fuentes PDF (`--check-fonts`), importa plantillas oficiales y valida `/health` y `/api/health`.
+
+2. **Promover al primer Administrador (`admin`):**
+   Ingresa una primera vez vía `TecNM_LoginControl` (quedará en rol `default`) y luego ejecuta:
+   ```bash
+   bash scripts/db/grant-role.sh --email tu.correo@monclova.tecnm.mx --role admin
+   ```
+3. **Configurar primer periodo académico:** dentro de la app ve a **Catálogos Oficiales → Periodos Académicos** (`/catalogs/academic-periods`), crea el periodo vigente y márcalo como activo.
+
+4. **Actualizaciones futuras sin perder datos:**
+   ```bash
+   bash scripts/deploy-server.sh update --profile institutional --db-mode host --non-interactive
+   ```
+
+### Opción B — Desarrollo Local (Windows / Linux)
+
+> Requisitos: .NET 10 SDK, Node.js 22+, **`pnpm`** (estrictamente `pnpm`, nunca `npm`/`yarn`) y Docker Desktop (o PostgreSQL 19 local).
+
+```bash
+# 1. Preparar variables de entorno y certificados TLS locales
+cp .env.example .env
+# (Completa POSTGRES_PASSWORD y Jwt__SecretKey en .env)
+bash scripts/generate-dev-certs.sh   # o pwsh scripts/generate-dev-certs.ps1 en Windows
+
+# 2. Levantar PostgreSQL 19 local en Docker (con seeds de desarrollo)
+docker compose -f docker-compose.yml -f docker-compose.local-db.yml -f docker-compose.dev.yml up -d db
+
+# 3. Ejecutar Backend (.NET 10)
+dotnet run --project backend/TecNM.Api.csproj
+
+# 4. Ejecutar Frontend (Vue 3 + Vite con pnpm)
+pnpm --prefix frontend install
+pnpm --prefix frontend run dev
+```
+
+*(Para levantar el stack completo contenerizado con monitoreo opcional: `docker compose --profile monitoring up -d`.)*
 
 ---
 
-## 🏛️ Enlaces a Documentación Clave
+## 🧰 Scripts Útiles
 
-- **[Estándar de Autenticación y Sesiones](file:///c:/Dev/tecnm-sspp/docs/architecture/AUTH.md):** Seguridad de cookies `HttpOnly`, ciclo del JWT y estrategia de sesión.
-- **[Arquitectura Backend (.NET 10)](file:///c:/Dev/tecnm-sspp/docs/architecture/BACKEND_ARCHITECTURE.md):** Directrices de diseño para slices, servicios y controladores.
-- **[Arquitectura Frontend (Vue 3 + TS)](file:///c:/Dev/tecnm-sspp/docs/architecture/FRONTEND_ARCHITECTURE.md):** Directrices de diseño SPA, layouts y componentes compartidos.
-- **[Contrato Canónico de Autenticación](file:///c:/Dev/tecnm-sspp/docs/specs/auth.spec.md):** Especificación formal de contratos y códigos de respuesta.
-- **[Plan de Implementación de Autenticación](file:///c:/Dev/tecnm-sspp/docs/plans/01-auth-implementation.md):** Hoja de ruta técnica de la fase inicial.
-- **[Borrador de Diseño de Base de Datos](file:///c:/Dev/tecnm-sspp/database/design/README.md):** Detalle técnico de tablas, campos y llaves foráneas.
-- **[Análisis y Esquema Legacy SET_MX](file:///c:/Dev/tecnm-sspp/docs/legacy-db/ESQUEMA_TABLAS.md):** Referencia histórica del sistema previo de 85 tablas.
+| Script | Entorno | Propósito |
+| :--- | :---: | :--- |
+| [scripts/deploy-server.sh](scripts/deploy-server.sh) | Linux | Orquestador integral: `deploy`, `update`, `rollback --ref <ref>` y `status` (`--profile personal\|institutional`, `--db-mode host\|docker`, `--dry-run`, `--non-interactive`, `--allow-self-signed`). |
+| [scripts/db/init-host-db.sh](scripts/db/init-host-db.sh) / [.ps1](scripts/db/init-host-db.ps1) | Linux / Win | Inicialización segura con guardia anti-destrucción sobre PostgreSQL 19 nativo y aplicación de migraciones incrementales (`--apply-migrations`). |
+| [scripts/db/grant-role.sh](scripts/db/grant-role.sh) / [.ps1](scripts/db/grant-role.ps1) | Linux / Win | Asignación y revocación auditada de roles (ej. promover al primer `admin` tras SSO). |
+| [scripts/backup/backup-db.sh](scripts/backup/backup-db.sh) / [.ps1](scripts/backup/backup-db.ps1) | Linux / Win | Respaldo lógico verificado (`pg_dump -Fc -Z 6` + `.sha256`) + volumen documental `tecnm_storage_data` + retención automática. |
+| [scripts/backup/restore-db.sh](scripts/backup/restore-db.sh) / [.ps1](scripts/backup/restore-db.ps1) | Linux / Win | Restauración aislada a `POSTGRES_DB` (con `--dry-run` y `--confirm-destructive`) sin detener el PostgreSQL 19 compartido. |
+| [scripts/backup/verify-backup.sh](scripts/backup/verify-backup.sh) / [.ps1](scripts/backup/verify-backup.ps1) | Linux / Win | Simulacro mensual automatizado restaurando el respaldo en un contenedor efímero `postgres:19-alpine`. |
+| [scripts/monitor-containers.sh](scripts/monitor-containers.sh) / [.ps1](scripts/monitor-containers.ps1) | Linux / Win | Inspección rápida de salud, CPU, RAM y PIDs de los contenedores activos. |
+| [scripts/replication/setup-primary-replication.sh](scripts/replication/setup-primary-replication.sh) / [.ps1](scripts/replication/setup-primary-replication.ps1) | Linux / Win | Aprovisionamiento de replicación física Maestro-Esclavo en PostgreSQL 19. |
+| [scripts/generate-dev-certs.sh](scripts/generate-dev-certs.sh) / [.ps1](scripts/generate-dev-certs.ps1) | Linux / Win | Generación de certificados TLS autofirmados con SAN para IP/dominio en pruebas. |
+| [backend.Tests/run-isolated.ps1](backend.Tests/run-isolated.ps1) | Win / Linux | Suite de pruebas automatizadas contra un contenedor temporal aislado `postgres:19-alpine`. |
 
 ---
 
-## ℹ️ Créditos
+## 📚 Documentación Académica por Materia
 
-Basado en la plantilla [TecNM_Project_Template](https://github.com/AngelZurita28/TecNM_Project_Template) de AngelZurita28. Desarrollado para la gestión institucional del Instituto Tecnológico Superior de Monclova (**ITSM**).
+Toda la evidencia técnica y arquitectónica por asignatura del plan de estudios se encuentra documentada en `docs/academic/`:
+
+| Clave | Materia | Documento |
+| :---: | :--- | :--- |
+| **IFE-1014** | Fundamentos de Gestión de Servicios de TI | [IFE-1014_Gestion_Servicios_TI.md](docs/academic/IFE-1014_Gestion_Servicios_TI.md) |
+| **IFF-1026** | Tópicos de Base de Datos | [IFF-1026_Topicos_Base_de_Datos.md](docs/academic/IFF-1026_Topicos_Base_de_Datos.md) |
+| **IFF-1019** | Programación en Ambiente Cliente-Servidor | [IFF-1019_Programacion_Cliente_Servidor.md](docs/academic/IFF-1019_Programacion_Cliente_Servidor.md) |
+| **IFH-1002** | Administración de Servidores | [IFH-1002_Administracion_de_Servidores.md](docs/academic/IFH-1002_Administracion_de_Servidores.md) |
+
+---
+
+## 🛠️ Stack Tecnológico
+
+- **Backend:** .NET 10 / C# 13, ASP.NET Core Web API, Entity Framework Core 10 (`Npgsql`), SignalR, PdfSharp + fuentes SIL OFL, OpenAPI 3.1 / Swagger.
+- **Frontend:** Vue 3 (`<script setup lang="ts">`), TypeScript estricto, Vite 7, Vue Router 4, Axios, Chart.js, ExcelJS / SheetJS, PDF.js, pnpm.
+- **Base de Datos:** PostgreSQL 19 nativo (con réplica *Hot Standby* opcional y 17 triggers de auditoría `audit_logs`).
+- **Infraestructura y Observabilidad:** Docker Multi-Stage, Docker Compose v2, Nginx Alpine (TLS 1.2/1.3 + Proxy Inverso + WebSockets), cAdvisor y Prometheus.
+
+---
+
+## 🏛️ Enlaces a Documentación Técnica y Operativa
+
+- [Estándar de Autenticación y Sesiones (AUTH.md)](docs/architecture/AUTH.md) · [Contrato Auth SSO](docs/specs/auth.spec.md)
+- [Arquitectura Backend (.NET 10)](docs/architecture/BACKEND_ARCHITECTURE.md) · [Arquitectura Frontend (Vue 3 + TS)](docs/architecture/FRONTEND_ARCHITECTURE.md)
+- [Guía de Despliegue en Debian 13](docs/operations/DEPLOY_DEBIAN13.md) · [Plan de Recuperación ante Desastres (DR)](docs/operations/DISASTER_RECOVERY.md)
+- [API de Integración Institucional (OpenAPI)](docs/specs/integration-api.spec.md) · [Identificadores Institucionales](docs/specs/institutional-identifiers.spec.md)
+- [Resiliencia de BD y Auditoría](docs/specs/database-resilience-audit.spec.md) · [Seguridad, Recursos y Monitoreo](docs/specs/deployment-security-resources.spec.md)
+- [Especificación SignalR en Tiempo Real](docs/specs/realtime.spec.md) · [Gestión de Plantillas PDF](docs/specs/document-templates.spec.md)
+
+---
+
+## 👥 Equipo de Desarrollo
+
+Proyecto desarrollado para el **Instituto Tecnológico Superior de Monclova (TecNM Campus Monclova)** por:
+
+| Desarrollador | GitHub |
+| :--- | :--- |
+| **Héctor Gabriel Torres Arzola** | [@Gabiel89zz](https://github.com/Gabiel89zz) |
+| **Edwin Medrano Montemayor** | [@EdwinMonte](https://github.com/EdwinMonte) |
+
 
