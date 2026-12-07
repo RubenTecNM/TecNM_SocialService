@@ -75,6 +75,7 @@
   --surface-table-head: #EEF2F7;
   --kpi-active-bg: #FCF9F2;
   --nav-active-text: #1B396A;
+  --brand-logo-filter: none;
 }
 
 [data-theme="dark"] {
@@ -153,6 +154,7 @@
   --surface-table-head: #212F45;
   --kpi-active-bg: #242B38;
   --nav-active-text: #F1F5F9;
+  --brand-logo-filter: brightness(0) invert(1);
 }
 
 * {

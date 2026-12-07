@@ -22,6 +22,5 @@ withDefaults(defineProps<BrandOptions>(), {
 <style scoped>
 .brand { min-width: 0; }
 .brand span { overflow-wrap: anywhere; }
-.brand-logo { display: block; flex-shrink: 0; width: auto; height: 44px; object-fit: contain; }
-:global([data-theme="dark"]) .brand-logo { filter: brightness(0) invert(1); }
+.brand-logo { display: block; flex-shrink: 0; width: auto; height: 44px; object-fit: contain; filter: var(--brand-logo-filter, none); }
 </style>
