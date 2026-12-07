@@ -124,16 +124,16 @@ diagnose_pg_error() {
   local err="$1"
   echo "[DIAGNÓSTICO] Detalle del error de PostgreSQL:" >&2
   echo "  $err" >&2
-  if grep -qi "Connection refused\|could not connect" <<<"$err"; then
-    echo "  -> PostgreSQL no responde en ${PG_HOST}:${PG_PORT}. Verifica que el servicio esté activo y el host/puerto sean correctos." >&2
-  elif grep -qi "no pg_hba.conf entry" <<<"$err"; then
-    echo "  -> El servidor rechazó la conexión por pg_hba.conf. Solicita al administrador autorizar al usuario '${POSTGRES_USER}' desde este origen." >&2
-  elif grep -qi "password authentication failed" <<<"$err"; then
+  if grep -Eqi "password authentication failed|autentificaci[oó]n password fall[oó]|autenticaci[oó]n .* fall[oó]" <<<"$err"; then
     echo "  -> Credenciales inválidas. Verifica POSTGRES_USER y POSTGRES_PASSWORD en ${ENV_FILE}." >&2
+  elif grep -Eqi "no pg_hba\.conf entry|no hay una l[ií]nea en pg_hba\.conf" <<<"$err"; then
+    echo "  -> El servidor rechazó la conexión por pg_hba.conf. Solicita al administrador autorizar al usuario '${POSTGRES_USER}' desde este origen." >&2
+  elif grep -Eqi "permission denied for schema public|permiso denegado para el esquema public" <<<"$err"; then
+    echo "  -> El usuario '${POSTGRES_USER}' carece de permisos USAGE/CREATE en SCHEMA public. Solicita al administrador otorgarlos." >&2
   elif grep -qi "SSL" <<<"$err"; then
     echo "  -> Ajusta POSTGRES_SSL_MODE en ${ENV_FILE} (ej. Require o Prefer)." >&2
-  elif grep -qi "permission denied for schema public" <<<"$err"; then
-    echo "  -> El usuario '${POSTGRES_USER}' carece de permisos USAGE/CREATE en SCHEMA public. Solicita al administrador otorgarlos." >&2
+  elif grep -Eqi "Connection refused|could not connect|conexi[oó]n rehusada" <<<"$err"; then
+    echo "  -> PostgreSQL no responde en ${PG_HOST}:${PG_PORT}. Verifica que el servicio esté activo y el host/puerto sean correctos." >&2
   fi
 }
 
@@ -148,7 +148,7 @@ ERR_OUT=""
 if ERR_OUT=$("$PSQL_BIN" -h "$PG_HOST" -p "$PG_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1;" 2>&1); then
   echo "  [OK] Conectado directamente a '${POSTGRES_DB}' (Escenario A)."
 else
-  if grep -qi "does not exist" <<<"$ERR_OUT"; then
+  if grep -Eqi "does not exist|no existe la base de datos" <<<"$ERR_OUT"; then
     echo "  [INFO] La base '${POSTGRES_DB}' no existe aún. Verificando Escenario B (permiso CREATEDB)..."
     if ! MAINT_OUT=$("$PSQL_BIN" -h "$PG_HOST" -p "$PG_PORT" -U "$POSTGRES_USER" -d "$PG_MAINT_DB" -tAc "SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user;" 2>&1); then
       diagnose_pg_error "$MAINT_OUT"

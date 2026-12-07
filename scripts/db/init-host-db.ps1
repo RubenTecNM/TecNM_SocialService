@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$EnvFile = ".env",
     [string]$HostName = "",
@@ -69,7 +69,7 @@ try {
     Write-Host "[1/4] Verificando conexión a ${pgHost}:${pgPort}/${dbName}..."
     $probe = & $psqlBin -h $pgHost -p $pgPort -U $dbUser -d $dbName -tAc "SELECT 1;" 2>&1
     if ($LASTEXITCODE -ne 0) {
-        if ("$probe" -match "does not exist") {
+        if ("$probe" -match "does not exist|no existe la base de datos") {
             $canCreate = (& $psqlBin -h $pgHost -p $pgPort -U $dbUser -d $maintDb -tAc "SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user;" 2>&1).Trim()
             if ($LASTEXITCODE -ne 0 -or $canCreate -ne "t") {
                 throw "La BD '$dbName' no existe y el usuario '$dbUser' no tiene permiso CREATEDB."
