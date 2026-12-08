@@ -50,6 +50,11 @@ function updateValue(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value)
 }
 
+function handleFocusOut(event: FocusEvent): void {
+  if (event.target instanceof HTMLInputElement && event.target.type === 'file') return
+  emit('blur', event)
+}
+
 function focus(): void {
   ;(control.value || root.value?.querySelector<HTMLElement>('input,select,textarea'))?.focus()
 }
@@ -58,7 +63,7 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div ref="root" class="field" @focusout="emit('blur', $event)" @input="emit('input', $event)" @change="emit('change', $event)">
+  <div ref="root" class="field" @focusout="handleFocusOut" @input="emit('input', $event)" @change="emit('change', $event)">
     <label :for="controlId">{{ label }}</label>
     <slot :control-attrs="controlAttrs">
       <component

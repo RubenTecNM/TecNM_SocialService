@@ -38,21 +38,41 @@ public partial class StudentImportsService(
         "Discapacidad"
     ];
 
-    private static readonly string[] TemplateExampleRow =
+    private static readonly int[] TemplateColumnWidths =
     [
-        "I23050363",
-        "TORRES",
-        "ARZOLA",
-        "HECTOR GABRIEL",
-        "INF",
-        "i23050363@monclova.tecnm.mx",
-        "",
-        "M",
-        "Matutino",
-        "7",
-        "156",
-        "8661234567",
-        "No"
+        18, // No. de Control
+        20, // Primer Apellido
+        20, // Segundo Apellido
+        24, // Nombre(s)
+        14, // Carrera
+        32, // Correo Institucional
+        22, // CURP
+        10, // Sexo
+        14, // Turno
+        12, // Semestre
+        20, // Créditos Aprobados
+        16, // Teléfono
+        15  // Discapacidad
+    ];
+
+    private static readonly string[][] TemplateInstructionRows =
+    [
+        ["Columna", "Obligatoria", "Formato / Valores aceptados", "Ejemplo"],
+        ["No. de Control", "Sí", "Matrícula única del alumno (máximo 32 caracteres)", "L24050001"],
+        ["Primer Apellido", "Sí", "Apellido paterno (máximo 70 caracteres)", "PÉREZ"],
+        ["Segundo Apellido", "No", "Apellido materno (máximo 70 caracteres)", "LÓPEZ"],
+        ["Nombre(s)", "Sí", "Nombre(s) de pila (máximo 100 caracteres)", "MARÍA FERNANDA"],
+        ["Carrera", "Sí", "Clave de carrera (INF, IND, MEC, ELE, GE, ER) o nombre", "INF"],
+        ["Correo Institucional", "Sí", "Correo válido para cuenta de acceso SSO (máximo 254 caracteres)", "l24050001@monclova.tecnm.mx"],
+        ["CURP", "No", "18 caracteres en formato oficial", "PELM040512MCLRPL01"],
+        ["Sexo", "No", "M (Hombre / Masculino) o F (Mujer / Femenino)", "F"],
+        ["Turno", "No", "Matutino, Vespertino o Nocturno (por defecto: Matutino)", "Matutino"],
+        ["Semestre", "No", "Número entero entre 1 y 15 (por defecto: 7)", "7"],
+        ["Créditos Aprobados", "No", "Número entero entre 0 y el total de la carrera (por defecto: 156)", "156"],
+        ["Teléfono", "No", "Número de contacto (máximo 20 caracteres)", "8661000000"],
+        ["Discapacidad", "No", "Sí o No (por defecto: No)", "No"],
+        ["", "", "", ""],
+        ["Nota", "", "Captura los alumnos únicamente en la pestaña 'Estudiantes' a partir de la fila 2. Esta pestaña 'Instrucciones' no se importa.", ""]
     ];
 
     [GeneratedRegex(@"^([A-Z]+)(\d+)$")]
@@ -74,6 +94,7 @@ public partial class StudentImportsService(
                   <Default Extension="xml" ContentType="application/xml"/>
                   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
                   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
                 </Types>
                 """);
 
@@ -92,6 +113,7 @@ public partial class StudentImportsService(
                           xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                   <sheets>
                     <sheet name="Estudiantes" sheetId="1" r:id="rId1"/>
+                    <sheet name="Instrucciones" sheetId="2" r:id="rId2"/>
                   </sheets>
                 </workbook>
                 """);
@@ -101,6 +123,7 @@ public partial class StudentImportsService(
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
                   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
                 </Relationships>
                 """);
 
@@ -110,18 +133,46 @@ public partial class StudentImportsService(
             sb.AppendLine("""  <cols>""");
             for (var c = 0; c < TemplateHeaders.Length; c++)
             {
-                var width = Math.Max(TemplateHeaders[c].Length, TemplateExampleRow[c].Length) + 5;
                 var colNum = c + 1;
-                sb.AppendLine($"""    <col min="{colNum}" max="{colNum}" width="{width}" customWidth="1"/>""");
+                sb.AppendLine($"""    <col min="{colNum}" max="{colNum}" width="{TemplateColumnWidths[c]}" customWidth="1"/>""");
             }
             sb.AppendLine("""  </cols>""");
             sb.AppendLine("""  <sheetData>""");
             AppendSheetRow(sb, 1, TemplateHeaders);
-            AppendSheetRow(sb, 2, TemplateExampleRow);
             sb.AppendLine("""  </sheetData>""");
+            sb.AppendLine("""  <dataValidations count="3">""");
+            sb.AppendLine("""    <dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Sexo" prompt="Selecciona M (Hombre) o F (Mujer). Campo opcional." sqref="H2:H500">""");
+            sb.AppendLine("""      <formula1>"M,F"</formula1>""");
+            sb.AppendLine("""    </dataValidation>""");
+            sb.AppendLine("""    <dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Turno" prompt="Selecciona Matutino, Vespertino o Nocturno (por defecto Matutino)." sqref="I2:I500">""");
+            sb.AppendLine("""      <formula1>"Matutino,Vespertino,Nocturno"</formula1>""");
+            sb.AppendLine("""    </dataValidation>""");
+            sb.AppendLine("""    <dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Discapacidad" prompt="Selecciona Sí o No (por defecto No)." sqref="M2:M500">""");
+            sb.AppendLine("""      <formula1>"No,Sí"</formula1>""");
+            sb.AppendLine("""    </dataValidation>""");
+            sb.AppendLine("""  </dataValidations>""");
             sb.AppendLine("""</worksheet>""");
 
             WriteZipEntry(archive, "xl/worksheets/sheet1.xml", sb.ToString());
+
+            var instrSb = new StringBuilder();
+            instrSb.AppendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+            instrSb.AppendLine("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
+            instrSb.AppendLine("""  <cols>""");
+            instrSb.AppendLine("""    <col min="1" max="1" width="24" customWidth="1"/>""");
+            instrSb.AppendLine("""    <col min="2" max="2" width="14" customWidth="1"/>""");
+            instrSb.AppendLine("""    <col min="3" max="3" width="60" customWidth="1"/>""");
+            instrSb.AppendLine("""    <col min="4" max="4" width="32" customWidth="1"/>""");
+            instrSb.AppendLine("""  </cols>""");
+            instrSb.AppendLine("""  <sheetData>""");
+            for (var r = 0; r < TemplateInstructionRows.Length; r++)
+            {
+                AppendSheetRow(instrSb, r + 1, TemplateInstructionRows[r]);
+            }
+            instrSb.AppendLine("""  </sheetData>""");
+            instrSb.AppendLine("""</worksheet>""");
+
+            WriteZipEntry(archive, "xl/worksheets/sheet2.xml", instrSb.ToString());
         }
 
         return ms.ToArray();
@@ -762,8 +813,9 @@ public partial class StudentImportsService(
         var u = raw.Trim().ToUpperInvariant();
         return u switch
         {
-            "NIGHT" or "N" or "NOCTURNO" => "night",
-            "AFTERNOON" or "V" or "VESPERTINO" => "afternoon",
+            "NIGHT" or "N" or "NOCT" or "NOCTURNO" => "night",
+            "AFTERNOON" or "V" or "VESP" or "VESPERTINO" => "afternoon",
+            "MORNING" or "M" or "MAT" or "MATUTINO" => "morning",
             _ => "morning"
         };
     }

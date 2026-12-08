@@ -133,9 +133,15 @@ internal static class AccountImportChecks
         {
             XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             var sheetDoc=XDocument.Load(templateZip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
-            var templateHeaders=sheetDoc.Descendants(ns+"row").First().Elements(ns+"c").Select(c=>string.Concat(c.Descendants(ns+"t").Select(t=>t.Value))).ToArray();
+            var sheetRows=sheetDoc.Descendants(ns+"row").ToList();
+            if(sheetRows.Count!=1) throw new Exception($"Expected only header row in Estudiantes sheet, got {sheetRows.Count}");
+            var templateHeaders=sheetRows[0].Elements(ns+"c").Select(c=>string.Concat(c.Descendants(ns+"t").Select(t=>t.Value))).ToArray();
             string[] expectedHeaders=["No. de Control","Primer Apellido","Segundo Apellido","Nombre(s)","Carrera","Correo Institucional","CURP","Sexo","Turno","Semestre","Créditos Aprobados","Teléfono","Discapacidad"];
             if(!templateHeaders.SequenceEqual(expectedHeaders)) throw new Exception($"Unexpected template headers: {string.Join(", ",templateHeaders)}");
+            if(sheetDoc.Descendants(ns+"dataValidation").Count()!=3) throw new Exception("Expected 3 dropdown validations in Estudiantes sheet.");
+            var instrEntry=templateZip.GetEntry("xl/worksheets/sheet2.xml") ?? throw new Exception("Missing Instrucciones sheet.");
+            var instrText=new StreamReader(instrEntry.Open()).ReadToEnd();
+            if(!instrText.Contains("L24050001") || instrText.Contains("HECTOR GABRIEL")) throw new Exception("Instrucciones sheet must contain fictional example only.");
         }
         var spanishResult=await Import(ExcelWithHeaders(
             ["No. de Control","Primer Apellido","Segundo Apellido","Nombre(s)","Carrera","Correo Institucional","CURP","Sexo","Turno","Semestre","Créditos Aprobados","Teléfono","Discapacidad"],

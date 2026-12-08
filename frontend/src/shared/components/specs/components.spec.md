@@ -57,7 +57,7 @@ Todas las vistas de página, públicas o autenticadas, deben usar `UiBasePage` c
 
 - `UiField`: `v-model` string, `label`, `error`, `hint`, `as="input|select|textarea"`.
 - `UiField.options`: arreglo `{ value, label }[]` para select. Slot `options` permite opciones personalizadas.
-- `UiField` reenvía atributos nativos al control y expone método `focus()`.
+- `UiField` reenvía atributos nativos al control y expone método `focus()`. En controles `<input type="file">`, `UiField` no emite `blur` al recibir `focusout` para evitar errores prematuros cuando el selector de archivos del sistema operativo toma el foco; la validación ocurre en `change` y al enviar el formulario.
 - `UiAlert`: `tone="success|warning|danger|info"`, `title` y contenido mediante slot.
 - `UiToast`: expone `show(texto)` mediante ref. Muestra aviso durante cuatro segundos en región accesible.
 - `UiDialog`: `v-model` boolean, `title`, `size="sm|md|lg|xl|full"`, slot principal y slot `actions`. Escape cierra y foco vuelve al elemento previo.
