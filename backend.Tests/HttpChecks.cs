@@ -244,34 +244,27 @@ internal static class HttpChecks
             if (initialRow.GetProperty("documents").GetProperty("cp").GetBoolean() || initialRow.GetProperty("progressPercentage").GetInt32() != 0)
                 throw new Exception("V2 tracking credited presentation date without approved PDF.");
             Expect(await admin.PostAsJsonAsync($"/api/social-services/{ss.Id}/application/review",new {isAccepted=true}),HttpStatusCode.OK);
-            if (await db.SocialServices.AsNoTracking().Where(t=>t.Id==ss.Id).Select(t=>t.PresentationLetterFolio).SingleAsync() is not null) throw new Exception("Temporary approval consumed a presentation folio");
-            Expect(await admin.PostAsJsonAsync($"/api/social-services/{ss.Id}/presentation-letter",new {presentationLetterDate=today}),HttpStatusCode.Conflict);
-            async Task<long> UploadCp(byte suffix)
+            var issuedFolio = await db.SocialServices.AsNoTracking().Where(t=>t.Id==ss.Id).Select(t=>t.PresentationLetterFolio).SingleAsync();
+            if (string.IsNullOrWhiteSpace(issuedFolio) || !issuedFolio.StartsWith("SS_CP")) throw new Exception("Application approval did not emit SS_CP presentation folio");
+            using (var forbiddenCpForm = new MultipartFormDataContent())
             {
-                using var form = new MultipartFormDataContent();
-                form.Add(new ByteArrayContent([..bytes,10,37,suffix]),"file","presentacion-firmada.pdf");
-                form.Add(new StringContent("social_service"),"tramiteType"); form.Add(new StringContent(ss.Id.ToString()),"tramiteId"); form.Add(new StringContent("CP"),"documentCode");
-                var uploaded = await student.PostAsync("/api/students/me/documents",form); Expect(uploaded,HttpStatusCode.Created);
-                return (await uploaded.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+                forbiddenCpForm.Add(new ByteArrayContent([..bytes,10,37,65]),"file","presentacion-manual.pdf");
+                forbiddenCpForm.Add(new StringContent("social_service"),"tramiteType"); forbiddenCpForm.Add(new StringContent(ss.Id.ToString()),"tramiteId"); forbiddenCpForm.Add(new StringContent("CP"),"documentCode");
+                Expect(await student.PostAsync("/api/students/me/documents",forbiddenCpForm),HttpStatusCode.Forbidden);
             }
-            var rejectedCp = await UploadCp(65);
-            Expect(await student.GetAsync($"/api/social-services/{ss.Id}/pdf/presentation_letter"),HttpStatusCode.Conflict);
-            Expect(await admin.PostAsJsonAsync($"/api/documents/{rejectedCp}/review",new {status="rejected",rejectionReason="Falta firma"}),HttpStatusCode.OK);
-            var approvedCp = await UploadCp(66);
-            Expect(await admin.PostAsJsonAsync($"/api/documents/{approvedCp}/review",new {status="approved"}),HttpStatusCode.OK);
             var first = await student.GetByteArrayAsync($"/api/social-services/{ss.Id}/pdf/presentation_letter");
-            byte[] expectedCp = [..bytes,10,37,66];
-            if (!first.SequenceEqual(expectedCp)) throw new Exception("Uploaded signed CP was modified");
+            if (first.Length < 1000 || !first.AsSpan(0, 5).SequenceEqual("%PDF-"u8)) throw new Exception("Auto-generated CP is not a valid PDF");
             Expect(await admin.PostAsJsonAsync($"/api/social-services/{ss.Id}/application/review",new {isAccepted=true}),HttpStatusCode.OK);
+            Expect(await admin.PostAsJsonAsync($"/api/social-services/{ss.Id}/presentation-letter",new {presentationLetterDate=today}),HttpStatusCode.OK);
             var again = await student.GetByteArrayAsync($"/api/social-services/{ss.Id}/pdf/presentation_letter");
             if (!first.SequenceEqual(again)) throw new Exception("Issued CP changed on repeated download");
-            var emitted = await db.ExpedientDocuments.AsNoTracking().SingleAsync(d=>d.Id==approvedCp);
-            if(emitted.Origin!="uploaded" || emitted.ContentSha256 != Convert.ToHexString(SHA256.HashData(first))) throw new Exception("Uploaded PDF provenance/hash missing");
+            var emitted = await db.ExpedientDocuments.AsNoTracking().SingleAsync(d=>d.TramiteType=="social_service" && d.TramiteId==ss.Id && d.DocumentCode=="CP" && d.Status=="approved");
+            if(emitted.Origin!="system" || emitted.ContentSha256 != Convert.ToHexString(SHA256.HashData(first))) throw new Exception("System CP provenance/hash missing");
             Directory.CreateDirectory("tmp/pdf-qa/ui-fixtures");
             File.WriteAllText("tmp/pdf-qa/ui-fixtures/social-service.json",await student.GetStringAsync($"/api/social-services/{ss.Id}"));
             File.WriteAllText("tmp/pdf-qa/ui-fixtures/profile.json",await student.GetStringAsync("/api/students/me"));
             File.WriteAllText("tmp/pdf-qa/ui-fixtures/documents.json",await student.GetStringAsync($"/api/students/me/documents?tramiteType=social_service&tramiteId={ss.Id}"));
-            Console.WriteLine("SS approval without template, signed CP upload/rejection/correction and immutable download checks passed.");
+            Console.WriteLine("SS approval automatic CP emission, student upload block and immutable download checks passed.");
             await CheckSocialDocumentCycle(student, admin, db, ss.Id, bytes, today);
             var admissionId = await db.SocialServices.AsNoTracking().Where(t => t.Id == ss.Id).Select(t => t.AdmissionImssDocumentId).SingleAsync();
             if (admissionId is null) throw new Exception("SS admission IMSS reference missing.");

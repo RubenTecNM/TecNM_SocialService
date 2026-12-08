@@ -57,6 +57,24 @@ export async function reviewSocialServiceApplication(
   return (await http.post<SocialServiceDetail>(`/social-services/${id}/application/review`, payload)).data
 }
 
+export async function updateSocialService(
+  id: number,
+  payload: Omit<CreateSocialServicePayload, 'studentId'>,
+): Promise<SocialServiceDetail> {
+  return (await http.put<SocialServiceDetail>(`/social-services/${id}`, payload)).data
+}
+
+export async function registerSocialServicePresentationLetter(
+  id: number,
+  presentationLetterDate: string,
+): Promise<SocialServiceDetail> {
+  return (
+    await http.post<SocialServiceDetail>(`/social-services/${id}/presentation-letter`, {
+      presentationLetterDate,
+    })
+  ).data
+}
+
 export async function registerSocialServiceAcceptance(
   id: number,
   acceptanceLetterDate: string,

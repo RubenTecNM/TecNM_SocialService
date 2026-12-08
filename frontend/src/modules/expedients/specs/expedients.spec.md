@@ -88,6 +88,10 @@ CT descarga el Anexo XIX prellenado mediante pdfKey termination_letter. Reutiliz
 
 Carta Compromiso: descarga directa con domicilio de solicitud, teléfono del perfil y domicilio de la dependencia, usando respaldos registrados cuando falten. La fecha impresa se calcula al descargar en America/Mexico_City, sin reutilizar la fecha guardada. No exige captura previa de CC; firma del alumno vacía y ninguna escritura al descargar.
 
+## Revisión conjunta IMSS y solicitudes SS
+
+La bandeja `/expedients/review` muestra un aviso accionable cuando existen solicitudes de Servicio Social en estado `requested` pendientes de dictamen (enlace a `/social-service?status=requested`). Al aprobar un documento `IMSS`, si el alumno tiene solicitud SS en `requested`, notifica y ofrece acceso directo para dictaminarla.
+
 ## Validación uniforme
 
 Los formularios de captura muestran errores locales y del servidor junto al campo con UiField y resumen UiFormErrors dentro del formulario/modal. Las rutas anidadas se conservan; errores sin control visible permanecen en el resumen. Blur valida, input revalida después de la primera visita. Se conserva el contenido al fallar, se enfoca el primer control inválido y se limpia el estado al cambiar de registro/formulario. Backend conserva reglas, estados HTTP y autorización.

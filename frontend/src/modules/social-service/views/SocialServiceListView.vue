@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch as watchValidation } from 'vue'
+import { useRoute } from 'vue-router'
 import { useFormValidation } from '../../../shared/composables/useFormValidation'
 import { useRealtimeRefresh } from '../../../shared/composables/useRealtime'
 import UiFormErrors from '../../../shared/components/UiFormErrors.vue'
@@ -31,6 +32,7 @@ import {
   getSocialServicePrintData,
   getSocialServices,
   registerSocialServiceAcceptance,
+  registerSocialServicePresentationLetter,
   releaseSocialService,
   reviewSocialServiceApplication,
   sendSocialServiceSchoolAct,
@@ -42,6 +44,7 @@ interface SocialServiceRow extends SocialServiceListItem {
   actions?: string
 }
 
+const route = useRoute()
 const items = ref<SocialServiceRow[]>([])
 const allItemsCache = ref<SocialServiceRow[]>([])
 const isLoading = ref(true)
@@ -369,13 +372,13 @@ async function handleApproveApplication(isAccepted: boolean): Promise<void> {
   isActionRunning.value = true
   errorMessage.value = ''
   try {
-    await reviewSocialServiceApplication(selectedDetail.value.id, {
+    const updated = await reviewSocialServiceApplication(selectedDetail.value.id, {
       isAccepted,
       rejectionReason: isAccepted ? null : reviewObservations.value.trim(),
       officeObservations: reviewObservations.value.trim(),
     })
     successMessage.value = isAccepted
-      ? 'Solicitud aprobada. La Carta de Presentación firmada se carga y revisa en el expediente.'
+      ? `Solicitud aprobada y Carta de Presentación emitida (${updated.presentationLetterFolio || 'CP'}).`
       : 'Solicitud rechazada con observaciones.'
     isObservationsModalOpen.value = false
     await refreshCurrentDetail()
@@ -446,6 +449,26 @@ async function handlePrint(docKey: string): Promise<void> {
   } catch (err: any) {
     actionValidation.apply(err, 'No se pudo completar la operación.')
     errorMessage.value = problemMessage(err, 'Plantilla aún no disponible.')
+  }
+}
+
+async function handleEmitPresentationLetter(): Promise<void> {
+  if (!selectedDetail.value || isActionRunning.value) return
+  actionValidation.reset()
+  isActionRunning.value = true
+  errorMessage.value = ''
+  try {
+    const updated = await registerSocialServicePresentationLetter(
+      selectedDetail.value.id,
+      new Date().toISOString().slice(0, 10),
+    )
+    successMessage.value = `Carta de Presentación emitida (${updated.presentationLetterFolio || 'CP'}).`
+    await refreshCurrentDetail()
+  } catch (err: any) {
+    actionValidation.apply(err, 'No se pudo emitir la Carta de Presentación.')
+    errorMessage.value = problemMessage(err, 'No se pudo emitir la Carta de Presentación.')
+  } finally {
+    isActionRunning.value = false
   }
 }
 
@@ -548,6 +571,12 @@ onBeforeUnmount(() => {
 })
 
 onMounted(() => {
+  if (typeof route.query.status === 'string' && route.query.status) {
+    statusFilter.value = route.query.status
+  }
+  if (typeof route.query.search === 'string' && route.query.search) {
+    searchQuery.value = route.query.search
+  }
   void loadData()
 })
 
@@ -572,7 +601,7 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
         </div>
         <h1 class="exec-title">Gestión de Servicio Social (Vinculación)</h1>
         <p class="exec-subtitle">
-          Dictamen de solicitudes Anexo XVIII, revisión de Cartas de Presentación firmadas, validación de expediente documental y liberación
+          Dictamen de solicitudes Anexo XVIII, emisión automática de Carta de Presentación (CP), validación de expediente documental y liberación
         </p>
       </div>
 
@@ -850,7 +879,16 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
               size="sm"
               @click="handlePrint('presentation_letter')"
             >
-              Imprimir Carta Presentación (CP)
+              Descargar Carta Presentación (CP)
+            </UiButton>
+            <UiButton
+              v-else-if="selectedDetail.status === 'approved'"
+              variant="primary"
+              size="sm"
+              :disabled="isActionRunning"
+              @click="handleEmitPresentationLetter"
+            >
+              Emitir Carta de Presentación (CP)
             </UiButton>
             <UiButton
               v-if="selectedDetail.status === 'released'"
@@ -1111,8 +1149,29 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
 
         <template v-if="observationsModalMode === 'application'">
           <p class="observations-helper">
-            Revisa la Solicitud (Anexo XVIII) y la vigencia IMSS del estudiante. Registra las observaciones de Vinculación para aprobar o rechazar la apertura del trámite.
+            Revisa la Solicitud (Anexo XVIII) y la vigencia IMSS del estudiante. Al aprobar se emitirá automáticamente la Carta de Presentación con folio oficial.
           </p>
+
+          <div class="previous-review-box">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
+              <UiBadge :tone="selectedDetail.student.hasValidImss ? 'success' : 'warning'">
+                {{ selectedDetail.student.hasValidImss ? 'IMSS VIGENTE aprobado' : 'IMSS pendiente de aprobación' }}
+              </UiBadge>
+              <UiButton variant="secondary" size="sm" @click="handlePrint('application')">
+                Ver PDF Solicitud (Anexo XVIII)
+              </UiButton>
+            </div>
+            <p style="margin: 0.2rem 0;">
+              <strong>Responsable:</strong> {{ selectedDetail.application?.dependencyHeadName || selectedDetail.supervisor.fullName }}
+              ({{ selectedDetail.application?.dependencyHeadPosition || selectedDetail.supervisor.position }})
+            </p>
+            <p style="margin: 0.2rem 0;">
+              <strong>Periodo:</strong> {{ selectedDetail.startDate }} al {{ selectedDetail.endDate }}
+            </p>
+            <p style="margin: 0.2rem 0;">
+              <strong>Actividades:</strong> {{ selectedDetail.application?.activitiesOutline || 'Sin descripción' }}
+            </p>
+          </div>
 
           <div v-if="selectedDetail.application?.reviewedByName" class="previous-review-box">
             <small>Última revisión por {{ selectedDetail.application.reviewedByName }}:</small>

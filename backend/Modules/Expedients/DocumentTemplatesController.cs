@@ -33,7 +33,7 @@ public sealed class DocumentTemplatesController(TemplateCatalog templates, Socia
         {
             var files = await documents.GetStudentDocumentsAsync(detail.Student.Id, "social_service", id, "approved", false, ct);
             var issued = files.SingleOrDefault(d => d.DocumentCode == "CP")
-                ?? throw new ConflictException("documents.template_unavailable", "Carga la Carta de Presentación firmada y espera su aprobación documental.");
+                ?? throw new ConflictException("documents.template_unavailable", "La Carta de Presentación aún no ha sido emitida. Aprueba la solicitud de Servicio Social primero.");
             var (stream, name) = await documents.GetDocumentStreamAsync(issued.Id, ct);
             return File(stream, "application/pdf", name);
         }

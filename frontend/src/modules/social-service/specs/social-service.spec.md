@@ -87,6 +87,11 @@ Formulario por pasos (`UiCard` o stepper):
 
 Apertura SS: enviar Solicitud e IMSS juntos mediante POST /api/social-services/submissions multipart (application JSON, imssFile opcional con evidencia vigente pendiente/aprobada). No exige aprobación IMSS previa al envío. Vista previa antes de confirmar; aprobación administrativa sigue exigiendo IMSS aprobado. No aplica a PP.
 
+## Carta de Presentación SS automática y corrección de solicitud
+
+- Al aprobar la solicitud en `/social-service`, el backend emite automáticamente la Carta de Presentación (`SS_CP...`) y el detalle administrativo muestra de inmediato el folio y botón de descarga. Trámites previos en `approved` sin `CP` muestran acción para emitirla.
+- En el portal del alumno (`/social-service/my`), `CP` no permite carga manual; muestra estado y botón de descarga cuando fue emitida. Si la solicitud está en `requested` y fue rechazada con observaciones, el alumno puede editar y reenviar los datos (`PUT /api/social-services/{id}`).
+
 ## Validación uniforme
 
 Los formularios de captura muestran errores locales y del servidor junto al campo con UiField y resumen UiFormErrors dentro del formulario/modal. Las rutas anidadas se conservan; errores sin control visible permanecen en el resumen. Blur valida, input revalida después de la primera visita. Se conserva el contenido al fallar, se enfoca el primer control inválido y se limpia el estado al cambiar de registro/formulario. Backend conserva reglas, estados HTTP y autorización.

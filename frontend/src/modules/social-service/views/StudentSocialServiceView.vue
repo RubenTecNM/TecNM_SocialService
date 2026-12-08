@@ -38,6 +38,7 @@ import {
   getSocialServicePrintData,
   submitSocialService,
   submitBimonthlyReport,
+  updateSocialService,
   upsertCommitment,
 } from '../api/socialServiceApi'
 import type { CreateSocialServicePayload, SocialServiceDetail } from '../types/socialService'
@@ -80,6 +81,64 @@ const openForm = reactive<CreateSocialServicePayload>({
     activitiesOutline: '',
   },
 })
+
+// Modal Corrección de Solicitud (cuando fue observada en estado requested)
+const isEditApplicationModalOpen = ref(false)
+const editAppForm = reactive({
+  startDate: '',
+  endDate: '',
+  studentAddress: '',
+  studentPhone: '',
+  activitiesOutline: '',
+})
+
+function openEditApplicationModal(): void {
+  if (!service.value) return
+  editAppForm.startDate = service.value.startDate
+  editAppForm.endDate = service.value.endDate
+  editAppForm.studentAddress = service.value.application?.studentAddress || ''
+  editAppForm.studentPhone = service.value.application?.studentPhone || studentProfile.value?.phoneNumber || ''
+  editAppForm.activitiesOutline = service.value.application?.activitiesOutline || ''
+  editApplicationValidation.reset()
+  isEditApplicationModalOpen.value = true
+}
+
+async function handleSaveEditedApplication(): Promise<void> {
+  if (!service.value || isSubmitting.value || !editApplicationValidation.validate()) return
+  isSubmitting.value = true
+  errorMessage.value = ''
+  try {
+    service.value = await updateSocialService(service.value.id, {
+      periodId: service.value.period.id,
+      programId: service.value.program.id,
+      activityTypeId: service.value.activityType?.id ?? 0,
+      companyId: service.value.company.id,
+      supervisorId: service.value.supervisor.id,
+      agreementId: service.value.agreement?.id ?? null,
+      modality: service.value.modality,
+      startDate: editAppForm.startDate,
+      endDate: editAppForm.endDate,
+      targetCommunity: service.value.targetCommunity ?? null,
+      application: {
+        studentAddress: editAppForm.studentAddress,
+        studentPhone: editAppForm.studentPhone,
+        periodType: (service.value.application?.periodType as 'august_january' | 'february_july') || 'february_july',
+        dependencyName: service.value.application?.dependencyName || service.value.company.name,
+        dependencyHeadName: service.value.application?.dependencyHeadName || service.value.supervisor.fullName,
+        dependencyHeadPosition: service.value.application?.dependencyHeadPosition || service.value.supervisor.position,
+        activitiesOutline: editAppForm.activitiesOutline,
+      },
+    })
+    isEditApplicationModalOpen.value = false
+    successMessage.value = 'Solicitud corregida y reenviada a Vinculación para dictamen.'
+    await loadData()
+  } catch (err: any) {
+    editApplicationValidation.apply(err, 'No se pudo actualizar tu solicitud.')
+    errorMessage.value = problemMessage(err, 'No se pudo actualizar tu solicitud.')
+  } finally {
+    isSubmitting.value = false
+  }
+}
 
 // Modal Carta Compromiso (Anexo XX)
 const isCommitmentModalOpen = ref(false)
@@ -334,8 +393,10 @@ const applicationValidation = useFormValidation(() => {
 })
 const reportValidation = useFormValidation(() => dateOrder(validateFields(reportForm, {activitiesSummary:{required:true}}), reportForm,'periodStartDate','periodEndDate'))
 const commitmentValidation = useFormValidation(() => validateFields(commitmentForm,{studentAddress:{required:true},studentPhone:{required:true,max:20},dependencyAddress:{required:true}}))
+const editApplicationValidation = useFormValidation(() => dateOrder(validateFields(editAppForm, {startDate:{required:true},endDate:{required:true},studentAddress:{required:true},studentPhone:{required:true,max:20},activitiesOutline:{required:true}}), editAppForm, 'startDate', 'endDate'))
 watchValidation(isReportModalOpen, () => reportValidation.reset())
 watchValidation(isCommitmentModalOpen, () => commitmentValidation.reset())
+watchValidation(isEditApplicationModalOpen, () => editApplicationValidation.reset())
 </script>
 
 <template>
@@ -366,8 +427,7 @@ watchValidation(isCommitmentModalOpen, () => commitmentValidation.reset())
       <UiCard :title="socialDocumentLabel('SOL')">
         <p class="intro-copy">
           Llena tus datos y adjunta tu <strong>Constancia de Vigencia de Derechos del IMSS</strong>.
-          El sistema generará automáticamente tu formato oficial <strong>{{ socialDocumentLabel('SOL') }}</strong> y
-          enviará tu solicitud al departamento de Vinculación. Después podrás adjuntar tu Carta de Presentación firmada.
+          El sistema registrará tu solicitud oficial <strong>{{ socialDocumentLabel('SOL') }}</strong> y la enviará a Vinculación. Al aprobarse tu solicitud e IMSS, el sistema emitirá automáticamente tu Carta de Presentación lista para descargar.
         </p>
 
         <div class="form-grid">
@@ -488,6 +548,24 @@ watchValidation(isCommitmentModalOpen, () => commitmentValidation.reset())
     <!-- CASO 2: ALUMNO CON TRÁMITE EN CURSO O LIBERADO                       -->
     <!-- ==================================================================== -->
     <div v-else style="display: flex; flex-direction: column; gap: 1.5rem;">
+      <UiAlert v-if="service.status === 'requested' && service.application?.isAcceptedByOffice === false" tone="danger">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+          <span>
+            <strong>Solicitud con observaciones:</strong>
+            {{ service.application.rejectionReason || 'Revisa los datos capturados y vuelve a enviarla.' }}
+          </span>
+          <UiButton variant="primary" size="sm" @click="openEditApplicationModal">
+            Corregir y reenviar solicitud
+          </UiButton>
+        </div>
+      </UiAlert>
+      <UiAlert v-else-if="service.status === 'requested'" tone="info">
+        Tu solicitud (Anexo XVIII) y constancia IMSS están en revisión por Vinculación. En cuanto se aprueben, aquí aparecerá tu Carta de Presentación lista para descargar.
+      </UiAlert>
+      <UiAlert v-else-if="service.status === 'approved' && service.presentationLetterFolio" tone="success">
+        Solicitud aprobada. Descarga tu Carta de Presentación (<strong>{{ service.presentationLetterFolio }}</strong>), entrégala en tu dependencia y sube tu Carta de Aceptación (CA) y Carta Compromiso (CC).
+      </UiAlert>
+
       <!-- Resumen y Botones Rápidos de Plantillas -->
       <UiCard title="Resumen de Mi Trámite y Descarga de Cartas Oficiales">
         <div class="summary-grid">
@@ -507,7 +585,7 @@ watchValidation(isCommitmentModalOpen, () => commitmentValidation.reset())
           </div>
           <div>
             <span class="label">Folio {{ socialDocumentLabel('CP') }}</span>
-            <strong>{{ service.presentationLetterFolio || 'Consultar carga y dictamen en el expediente' }}</strong>
+            <strong>{{ service.presentationLetterFolio || 'Pendiente de aprobación de solicitud' }}</strong>
           </div>
           <div>
             <span class="label">Avance por Documentos Validados</span>
@@ -625,8 +703,42 @@ watchValidation(isCommitmentModalOpen, () => commitmentValidation.reset())
     </UiDialog>
 
     <!-- ==================================================================== -->
-    <!-- MODAL 3: PRELLENAR EVALUACIONES CUALITATIVAS (ANEXOS XXIII, XXIV, XXV)-->
+    <!-- MODAL 3: CORREGIR SOLICITUD OBSERVADA                                -->
     <!-- ==================================================================== -->
+    <UiDialog
+      v-model="isEditApplicationModalOpen"
+      size="lg"
+      title="Corregir Solicitud de Servicio Social (Anexo XVIII)"
+    >
+      <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+        <UiFormErrors :validation="editApplicationValidation" />
+        <div class="modal-dates-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <UiField label="Fecha de Inicio *" v-bind="editApplicationValidation.field('startDate', 'Fecha de Inicio *')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="editAppForm.startDate" type="date" />
+          </UiField>
+          <UiField label="Fecha de Término *" v-bind="editApplicationValidation.field('endDate', 'Fecha de Término *')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="editAppForm.endDate" type="date" />
+          </UiField>
+        </div>
+        <UiField label="Teléfono del Estudiante *" v-bind="editApplicationValidation.field('studentPhone', 'Teléfono del Estudiante *')" v-slot="{ controlAttrs }">
+          <input v-bind="controlAttrs" v-model="editAppForm.studentPhone" type="text" maxlength="20" />
+        </UiField>
+        <UiField label="Domicilio Completo del Estudiante *" v-bind="editApplicationValidation.field('studentAddress', 'Domicilio Completo del Estudiante *')" v-slot="{ controlAttrs }">
+          <input v-bind="controlAttrs" v-model="editAppForm.studentAddress" type="text" />
+        </UiField>
+        <UiField label="Actividades a Desarrollar *" v-bind="editApplicationValidation.field('activitiesOutline', 'Actividades a Desarrollar *')" v-slot="{ controlAttrs }">
+          <textarea v-bind="controlAttrs" v-model="editAppForm.activitiesOutline" rows="4" class="compact-textarea" />
+        </UiField>
+      </div>
+      <template #footer>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <UiButton variant="secondary" :disabled="isSubmitting" @click="isEditApplicationModalOpen = false">Cancelar</UiButton>
+          <UiButton variant="primary" :disabled="isSubmitting" :loading="isSubmitting" @click="handleSaveEditedApplication">
+            Guardar y reenviar solicitud
+          </UiButton>
+        </div>
+      </template>
+    </UiDialog>
 
   </UiBasePage>
   <DocumentViewerModal v-model="imssPreviewOpen" title="Confirma tu Solicitud y constancia IMSS" :blob="imssFileForApplication" confirm-upload :busy="isSubmitting" :error="errorMessage" @confirm="handleSubmitApplication" />

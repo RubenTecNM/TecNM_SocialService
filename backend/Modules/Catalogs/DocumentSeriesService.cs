@@ -6,8 +6,12 @@ using TecNM.Api.Data;
 
 namespace TecNM.Api.Modules.Catalogs;
 
-public partial class DocumentSeriesService(TecNMDbContext dbContext)
+public partial class DocumentSeriesService(TecNMDbContext dbContext, TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private DateTime GetMexicoNow() =>
+        TimeZoneInfo.ConvertTimeBySystemTimeZoneId(_clock.GetUtcNow(), "America/Mexico_City").DateTime;
     private static readonly HashSet<string> ValidDocumentTypes =
     [
         "social_service_presentation_letter",
@@ -132,7 +136,7 @@ public partial class DocumentSeriesService(TecNMDbContext dbContext)
         string documentType,
         CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        var now = GetMexicoNow();
         var currentYear = now.Year;
         var normType = documentType.Trim().ToLowerInvariant();
 

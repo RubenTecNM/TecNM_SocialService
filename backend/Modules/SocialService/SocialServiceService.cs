@@ -21,7 +21,7 @@ public sealed class SocialServiceService(
     DocumentSeriesService documentSeriesService,
     ImssEligibilityService imss,
     DocumentsService documents,
-    OfficialPdfService pdf,
+    PresentationLetterPdfGenerator presentationLetterPdf,
     IFileStorage storage,
     TimeProvider timeProvider,
     TemplateCatalog templates,
@@ -506,26 +506,52 @@ public sealed class SocialServiceService(
             entity.Application.ReviewedAt = DateTimeOffset.UtcNow;
         }
 
+        string? issuedPath = null;
         if (request.IsAccepted)
         {
             var previousStatus = entity.Status;
             entity.Status = "approved";
-            AddStatusLog(entity.Id, previousStatus, "approved", "Solicitud Anexo XVIII aprobada; Carta de Presentación mediante PDF firmado y dictamen documental");
+            entity.PresentationLetterDate ??= ImssEligibilityService.Today(timeProvider);
+            if (string.IsNullOrWhiteSpace(entity.PresentationLetterFolio))
+            {
+                entity.PresentationLetterFolio = await documentSeriesService.GenerateNextFolioAsync(
+                    "social_service_presentation_letter",
+                    cancellationToken);
+            }
+
+            if (!await HasApprovedDocumentAsync(entity.StudentId, entity.Id, "CP", cancellationToken))
+            {
+                issuedPath = await PreparePresentationLetterAsync(entity, cancellationToken);
+            }
+
+            AddStatusLog(
+                entity.Id,
+                previousStatus,
+                "approved",
+                $"Solicitud Anexo XVIII aprobada y Carta de Presentación emitida ({entity.PresentationLetterFolio})");
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await operation.CommitAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await operation.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (issuedPath is not null) storage.TryDelete(issuedPath);
+            throw;
+        }
 
         await _realtime.NotifyTramiteUpdatedAsync(
             entity.StudentId,
             "social_service",
             entity.Id,
             entity.Status,
-            request.IsAccepted ? "Solicitud Anexo XVIII aprobada" : "Solicitud Anexo XVIII observada",
-            request.IsAccepted ? "solicitud de Servicio Social aprobada." : "solicitud devuelta con observaciones.",
-            request.IsAccepted ? "Solicitud aprobada" : "Solicitud con observaciones",
+            request.IsAccepted ? "Solicitud aprobada y Carta de Presentación emitida" : "Solicitud Anexo XVIII observada",
+            request.IsAccepted ? $"solicitud aprobada y folio {entity.PresentationLetterFolio} emitido." : "solicitud devuelta con observaciones.",
+            request.IsAccepted ? "Carta de Presentación lista" : "Solicitud con observaciones",
             request.IsAccepted
-                ? "Tu solicitud de Servicio Social (Anexo XVIII) fue aprobada por Vinculación."
+                ? $"Tu solicitud de Servicio Social fue aprobada y tu Carta de Presentación ({entity.PresentationLetterFolio}) ya está lista para descargar."
                 : $"Tu solicitud de Servicio Social tiene observaciones: {request.RejectionReason!.Trim()}",
             request.IsAccepted ? "success" : "warning",
             currentUser.Id,
@@ -552,8 +578,10 @@ public sealed class SocialServiceService(
         if (await HasApprovedDocumentAsync(entity.StudentId, entity.Id, "CP", cancellationToken))
             return await GetByIdAsync(entity.Id, cancellationToken);
         if (entity.Status != "approved") throw new ConflictException("social_services.invalid_transition", "Aprueba primero la solicitud.");
-        pdf.RequireInstitutionalTemplate("ss-presentation-letter");
-        entity.PresentationLetterDate = request.PresentationLetterDate;
+
+        entity.PresentationLetterDate = request.PresentationLetterDate == default
+            ? ImssEligibilityService.Today(timeProvider)
+            : request.PresentationLetterDate;
         if (string.IsNullOrWhiteSpace(entity.PresentationLetterFolio))
         {
             entity.PresentationLetterFolio = await documentSeriesService.GenerateNextFolioAsync(
@@ -587,23 +615,64 @@ public sealed class SocialServiceService(
 
     private async Task<string> PreparePresentationLetterAsync(Core.Entities.SocialService entity, CancellationToken ct)
     {
-        var version = pdf.RequireInstitutionalTemplate("ss-presentation-letter");
-        var data = await GetPrintDataAsync(entity.Id, "presentation_letter", ct);
-        data["folio"] = entity.PresentationLetterFolio;
-        data["presentationLetterFolio"] = entity.PresentationLetterFolio;
-        data["issueDate"] = entity.PresentationLetterDate;
-        data["presentationLetterDate"] = entity.PresentationLetterDate;
-        var bytes = pdf.Generate("ss-presentation-letter", data);
+        var student = await dbContext.Students
+            .Include(s => s.Career)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == entity.StudentId, ct)
+            ?? throw new NotFoundException("students.not_found", "Estudiante no encontrado para emitir la Carta de Presentación.");
+
+        var activeAuthorities = await dbContext.InstitutionalAuthorities
+            .AsNoTracking()
+            .Where(a => a.IsActive && (a.RoleKey == "social_service_head" || a.RoleKey == "outreach_division_head"))
+            .ToListAsync(ct);
+
+        var authority = activeAuthorities.FirstOrDefault(a => a.RoleKey == "social_service_head")
+            ?? activeAuthorities.FirstOrDefault(a => a.RoleKey == "outreach_division_head")
+            ?? throw new BusinessRuleException(
+                "documents.data_missing",
+                "Configura la autoridad institucional activa de Servicio Social antes de emitir la Carta de Presentación.");
+
+        var studentNameUpper = string.Join(" ", new[] { student.FirstSurname, student.SecondSurname, student.FirstName }
+            .Where(s => !string.IsNullOrWhiteSpace(s)))
+            .ToUpper(System.Globalization.CultureInfo.GetCultureInfo("es-MX"));
+
+        var authorityFullName = string.Join(" ", new[] { authority.Title, authority.FullName }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        var acceptanceEmail = !string.IsNullOrWhiteSpace(authority.Email)
+            ? authority.Email.Trim()
+            : "vinculacion@monclova.tecnm.mx";
+
+        var issueDate = entity.PresentationLetterDate ?? ImssEligibilityService.Today(timeProvider);
+        var bytes = presentationLetterPdf.Generate(new PresentationLetterData(
+            StudentFullNameUpper: studentNameUpper,
+            ControlNumber: student.ControlNumber,
+            CareerName: student.Career?.Name ?? "Ingeniería",
+            Folio: entity.PresentationLetterFolio ?? "PENDIENTE",
+            IssueDate: issueDate,
+            AcceptanceEmail: acceptanceEmail,
+            AuthorityFullNameWithTitle: authorityFullName,
+            AuthorityPosition: authority.Position,
+            AuthorityInitials: authority.SignatureInitials));
+
         await using var stream = new MemoryStream(bytes);
-        var file = new FormFile(stream, 0, bytes.Length, "file", "CartaPresentacion.pdf");
+        var file = new FormFile(stream, 0, bytes.Length, "file", $"CartaPresentacion_{student.ControlNumber}.pdf");
         var path = await storage.SavePdfAsync(file, $"{entity.StudentId}/social_service", cancellationToken: ct);
         dbContext.ExpedientDocuments.Add(new ExpedientDocument
         {
-            StudentId = entity.StudentId, TramiteType = "social_service", TramiteId = entity.Id,
-            DocumentCode = "CP", Origin = "system", Status = "approved", StoragePath = path,
-            OriginalFileName = "CartaPresentacion.pdf", FileSizeBytes = bytes.Length,
-            ContentSha256 = Convert.ToHexString(SHA256.HashData(bytes)), TemplateVersion = version,
-            ReviewedBy = currentUser.Id, ReviewedAt = DateTimeOffset.UtcNow
+            StudentId = entity.StudentId,
+            TramiteType = "social_service",
+            TramiteId = entity.Id,
+            DocumentCode = "CP",
+            Origin = "system",
+            Status = "approved",
+            StoragePath = path,
+            OriginalFileName = $"CartaPresentacion_{student.ControlNumber}.pdf",
+            FileSizeBytes = bytes.Length,
+            ContentSha256 = Convert.ToHexString(SHA256.HashData(bytes)),
+            TemplateVersion = PresentationLetterPdfGenerator.TemplateVersionTag,
+            ReviewedBy = currentUser.Id,
+            ReviewedAt = DateTimeOffset.UtcNow
         });
         return path;
     }

@@ -28,8 +28,8 @@ public sealed class OfficialFontResolver : IFontResolver
 
     public FontResolverInfo? ResolveTypeface(string familyName, bool bold, bool italic)
     {
-        var diagnostic = ResolveDiagnostic(familyName);
-        return new FontResolverInfo(diagnostic.FilePath);
+        var diagnostic = ResolveDiagnostic(familyName, bold, italic, out var simulateBold, out var simulateItalic);
+        return new FontResolverInfo(diagnostic.FilePath, simulateBold, simulateItalic);
     }
 
     public byte[] GetFont(string faceName)
@@ -39,19 +39,15 @@ public sealed class OfficialFontResolver : IFontResolver
         return File.ReadAllBytes(faceName);
     }
 
-    public FontResolutionDiagnostic ResolveDiagnostic(string familyName)
+    public FontResolutionDiagnostic ResolveDiagnostic(string familyName) =>
+        ResolveDiagnostic(familyName, false, false, out _, out _);
+
+    public FontResolutionDiagnostic ResolveDiagnostic(string familyName, bool bold, bool italic, out bool simulateBold, out bool simulateItalic)
     {
+        simulateBold = false;
+        simulateItalic = false;
         var normalized = familyName.Trim().ToUpperInvariant();
-        var (institutionalCandidates, fallbackCandidates) = normalized switch
-        {
-            "ARIAL" => (
-                new[] { "arial.ttf", "Arial.ttf", "ARIAL.TTF" },
-                new[] { "LiberationSans-Regular.ttf", "Arimo-Regular.ttf" }),
-            "CENTURY GOTHIC" => (
-                new[] { "GOTHIC.TTF", "gothic.ttf", "Gothic.ttf" },
-                new[] { "Questrial-Regular.ttf", "LiberationSans-Regular.ttf", "Arimo-Regular.ttf" }),
-            _ => throw FontUnavailable()
-        };
+        var (institutionalCandidates, fallbackCandidates) = GetCandidates(normalized, bold, italic);
 
         var institutionalPath = FindFileCaseInsensitive(_institutionalRoot, institutionalCandidates);
         if (institutionalPath is not null)
@@ -64,8 +60,45 @@ public sealed class OfficialFontResolver : IFontResolver
                 return new FontResolutionDiagnostic(familyName, fallbackPath, "bundled-ofl");
         }
 
+        if (bold || italic)
+        {
+            var regular = ResolveDiagnostic(familyName, false, false, out _, out _);
+            simulateBold = bold;
+            simulateItalic = italic;
+            return regular;
+        }
+
         throw FontUnavailable();
     }
+
+    private static (string[] Institutional, string[] Fallback) GetCandidates(string normalized, bool bold, bool italic) => (normalized, bold, italic) switch
+    {
+        ("ARIAL", true, true) => (
+            ["arialbi.ttf", "ArialBI.ttf", "ARIALBI.TTF"],
+            ["LiberationSans-BoldItalic.ttf", "Arimo-BoldItalic.ttf"]),
+        ("ARIAL", true, false) => (
+            ["arialbd.ttf", "ArialBD.ttf", "ARIALBD.TTF"],
+            ["LiberationSans-Bold.ttf", "Arimo-Bold.ttf"]),
+        ("ARIAL", false, true) => (
+            ["ariali.ttf", "ArialI.ttf", "ARIALI.TTF"],
+            ["LiberationSans-Italic.ttf", "Arimo-Italic.ttf"]),
+        ("ARIAL", false, false) => (
+            ["arial.ttf", "Arial.ttf", "ARIAL.TTF"],
+            ["LiberationSans-Regular.ttf", "Arimo-Regular.ttf"]),
+        ("CENTURY GOTHIC", true, true) => (
+            ["GOTHICBI.TTF", "gothicbi.ttf", "GothicBI.ttf"],
+            ["LiberationSans-BoldItalic.ttf", "Arimo-BoldItalic.ttf"]),
+        ("CENTURY GOTHIC", true, false) => (
+            ["GOTHICB.TTF", "gothicb.ttf", "GothicB.ttf"],
+            ["LiberationSans-Bold.ttf", "Arimo-Bold.ttf"]),
+        ("CENTURY GOTHIC", false, true) => (
+            ["GOTHICI.TTF", "gothici.ttf", "GothicI.ttf"],
+            ["LiberationSans-Italic.ttf", "Arimo-Italic.ttf"]),
+        ("CENTURY GOTHIC", false, false) => (
+            ["GOTHIC.TTF", "gothic.ttf", "Gothic.ttf"],
+            ["Questrial-Regular.ttf", "LiberationSans-Regular.ttf", "Arimo-Regular.ttf"]),
+        _ => throw FontUnavailable()
+    };
 
     public IReadOnlyList<FontResolutionDiagnostic> ValidateRequiredFonts(IEnumerable<string> families)
     {

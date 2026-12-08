@@ -4,11 +4,13 @@
 
 Contrato vigente para documentos, alumnos, SS, PP y estadísticos. Las reglas v1 de los contratos anteriores solo aplican donde aquí se indica compatibilidad histórica.
 
-## Ajuste temporal autorizado: Carta de Presentación SS
+## Carta de Presentación SS automática
 
-Mientras se entrega la plantilla limpia, CP SS se incorpora como PDF firmado cargado por el alumno (o staff SS/`department_head`), pendiente de dictamen. Se permiten rechazo, corrección y aprobación con el historial documental habitual. No se estampa ni altera el archivo recibido. Su aprobación cuenta para progreso y liberación.
+Al aprobar la solicitud (`requested -> approved`), el backend exige IMSS vigente aprobado, consume de forma atómica el folio `social_service_presentation_letter` (`SS_CP{SEQ:4}/{DD}/{MM}/{YYYY}` con fecha `America/Mexico_City`), fija `presentationLetterDate`, genera el PDF oficial vectorial de la Carta de Presentación replicando el oficio institucional vigente (corrigiendo `"de la carrera de [Carrera]"` y `"realizar el Servicio Social"`), lo guarda en almacenamiento y registra `expedient_documents` con `documentCode="CP"`, `origin="system"`, `status="approved"`, `contentSha256` y `templateVersion` dentro de la misma transacción. Si falla la BD, se revierte el folio y se elimina el archivo nuevo.
 
-Aprobar la solicitud exige SOL aprobado e IMSS vigente, pero no emite CP ni asigna folio institucional. La apertura aprobada no afirma que la carta ya fue emitida. La descarga CP devuelve únicamente evidencia aprobada existente. El endpoint institucional de emisión permanece protegido por plantilla limpia y no se usa en el flujo temporal. CP PP conserva sus reglas actuales. Este ajuste prevalece sobre las referencias a emisión automática y prohibición de carga CP SS de las secciones anteriores.
+La generación reserva espacios en blanco limpios para firma autógrafa, sello institucional y logotipo conmemorativo inferior derecho; si en el futuro se configuran PNGs válidos para firma/sello o logo derecho, se estampan automáticamente sin alterar el flujo. El alumno no carga `CP`; `GET /api/social-services/{id}/pdf/presentation_letter` devuelve siempre los bytes persistidos de la evidencia `CP` aprobada. `POST /api/social-services/{id}/presentation-letter` queda como respaldo idempotente para trámites aprobados previamente sin `CP`.
+
+La bandeja de Revisión Documental (`/expedients/review`) visibiliza las solicitudes SS en estado `requested` pendientes de dictamen y, al aprobar un documento `IMSS` cuyo alumno tenga solicitud SS `requested`, ofrece acceso directo para dictaminarla.
 
 ## Flujo y permisos
 
@@ -115,7 +117,7 @@ Un índice único parcial por alumno impide dos SS o PP activos/liberados (exclu
 
 ## Emisión SS persistida
 
-Carta SS requiere clave `ss-presentation-letter` institucional, sello y firma configurados. Aprobación exige SOL aprobado en v2 e IMSS vigente; emisión guarda PDF, SHA-256, origen system, revisor y versión de plantilla en la misma transacción del folio. Repetir emisión devuelve el archivo existente sin cambiar fecha/folio. Si falla BD, se limpia solo el archivo nuevo. Sin base limpia se mantiene 409.
+Carta SS (`ss-presentation-letter`) se genera vectorialmente con `PDFsharp` usando encabezados/certificaciones de `branding/`, autoridad activa `social_service_head`, lema anual configurable y folio atómico `SS_CP`. Firma PNG, sello PNG y logo inferior derecho son opcionales: cuando no están configurados se conserva el espacio en blanco limpio. Aprobación de solicitud exige IMSS vigente; emisión guarda PDF, SHA-256, origen `system`, revisor y versión de plantilla en la misma transacción del folio. Repetir emisión devuelve el archivo existente sin cambiar fecha/folio. Si falla BD, se limpia solo el archivo nuevo.
 
 ## Bandeja administrativa
 

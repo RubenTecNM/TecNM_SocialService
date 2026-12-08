@@ -189,7 +189,7 @@ async function confirmUpload(): Promise<void> {
           <p v-if="current(item.code)?.rejectionReason" class="doc-error">
             Observación: {{ current(item.code)?.rejectionReason }}
           </p>
-          <p v-if="item.blockedReason" class="doc-blocked">
+          <p v-if="item.blockedReason && current(item.code)?.status !== 'approved'" class="doc-blocked">
             {{ item.blockedReason }}
           </p>
 
@@ -209,6 +209,7 @@ async function confirmUpload(): Promise<void> {
             <UiButton
               v-if="
                 (item.pdfKey || item.templateKey) &&
+                !(tramiteType === 'social_service' && item.code === 'CP') &&
                 !(
                   tramiteType === 'social_service' &&
                   item.code === 'CC' &&
@@ -225,11 +226,11 @@ async function confirmUpload(): Promise<void> {
             </UiButton>
             <UiButton
               v-if="current(item.code)"
-              variant="secondary"
+              :variant="tramiteType === 'social_service' && item.code === 'CP' ? 'primary' : 'secondary'"
               size="sm"
               @click="view(item, true)"
             >
-              Consultar PDF
+              {{ tramiteType === 'social_service' && item.code === 'CP' ? 'Descargar Carta de Presentación' : 'Consultar PDF' }}
             </UiButton>
             <label
               v-if="item.canUpload && current(item.code)?.status !== 'approved'"

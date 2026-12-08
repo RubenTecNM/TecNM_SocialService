@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { getSocialServices } from '../../social-service/api/socialServiceApi'
+import type { SocialServiceListItem } from '../../social-service/types/socialService'
 import {
   socialDocumentLabel,
   socialDocumentPeriod,
@@ -30,7 +33,11 @@ const documentCatalog: Record<string, { title: string; anexo: string }> = {
   CT: { title: 'Carta de Terminación y Liberación', anexo: 'Constancia 480 h' },
 }
 
+const router = useRouter()
 const queue = ref<ReviewQueueItem[]>([])
+const pendingSocialApplications = ref<SocialServiceListItem[]>([])
+const pendingSocialApplicationsTotal = ref(0)
+const followUpStudentSearch = ref<{ controlNumber: string; fullName: string } | null>(null)
 const loadError = ref(false)
 const isLoading = ref(true)
 const toast = ref<InstanceType<typeof UiToast> | null>(null)
@@ -319,13 +326,52 @@ const documentCodeChips = computed(() =>
   })),
 )
 
+async function loadPendingSocialApplications(): Promise<void> {
+  if (!canReadProcess('social_service')) return
+  try {
+    const res = await getSocialServices({ status: 'requested', page: 1, pageSize: 10 })
+    pendingSocialApplications.value = res.items || []
+    pendingSocialApplicationsTotal.value = res.totalItems ?? pendingSocialApplications.value.length
+  } catch {
+    pendingSocialApplications.value = []
+    pendingSocialApplicationsTotal.value = 0
+  }
+}
+
+async function handleDocumentReviewed(reviewed: { studentId: number; documentCode: string; status: string }): Promise<void> {
+  const reviewedItem = selectedItem.value
+  await Promise.all([loadQueue(), loadPendingSocialApplications()])
+  if (reviewed.documentCode === 'IMSS' && reviewed.status === 'approved') {
+    const match = pendingSocialApplications.value.find((s) => s.studentId === reviewed.studentId)
+    if (match) {
+      followUpStudentSearch.value = {
+        controlNumber: match.studentControlNumber,
+        fullName: match.studentFullName,
+      }
+      toast.value?.show(`IMSS aprobado. Dictamina la solicitud de Servicio Social de ${match.studentFullName}.`)
+    } else if (reviewedItem && pendingSocialApplicationsTotal.value > 0) {
+      followUpStudentSearch.value = {
+        controlNumber: reviewedItem.studentControlNumber,
+        fullName: reviewedItem.studentFullName,
+      }
+    }
+  }
+}
+
+function goToSocialApplications(search?: string): void {
+  void router.push({
+    path: '/social-service',
+    query: search ? { status: 'requested', search } : { status: 'requested' },
+  })
+}
+
 onMounted(() => {
-  void loadQueue()
+  void Promise.all([loadQueue(), loadPendingSocialApplications()])
 })
 
 useRealtimeRefresh(
   (evt) => evt.eventType.startsWith('document.') || evt.eventType === 'tramite.updated',
-  () => loadQueue(),
+  () => Promise.all([loadQueue(), loadPendingSocialApplications()]),
 )
 </script>
 
@@ -396,6 +442,33 @@ useRealtimeRefresh(
         </button>
       </div>
     </header>
+
+    <!-- Aviso de solicitudes de Servicio Social pendientes de dictaminar -->
+    <UiAlert
+      v-if="canReadProcess('social_service') && pendingSocialApplicationsTotal > 0"
+      :tone="followUpStudentSearch ? 'success' : 'info'"
+      class="pending-apps-banner"
+    >
+      <div class="pending-apps-banner__row">
+        <span>
+          <template v-if="followUpStudentSearch">
+            <strong>IMSS validado para {{ followUpStudentSearch.fullName }}.</strong>
+            Continúa dictaminando su solicitud de Servicio Social para emitir automáticamente la Carta de Presentación.
+          </template>
+          <template v-else>
+            Hay <strong>{{ pendingSocialApplicationsTotal }}</strong>
+            {{ pendingSocialApplicationsTotal === 1 ? 'solicitud' : 'solicitudes' }} de Servicio Social (Anexo XVIII) pendientes de dictamen para emitir Carta de Presentación.
+          </template>
+        </span>
+        <UiButton
+          variant="primary"
+          size="sm"
+          @click="goToSocialApplications(followUpStudentSearch?.controlNumber)"
+        >
+          {{ followUpStudentSearch ? 'Dictaminar solicitud ahora' : 'Ir a dictaminar solicitudes' }}
+        </UiButton>
+      </div>
+    </UiAlert>
 
     <!-- Área Principal en 2 Columnas a Pantalla Completa -->
     <div class="workspace-grid">
@@ -859,7 +932,7 @@ useRealtimeRefresh(
       v-model="isDialogOpen"
       :document="selectedItem"
       :student-name="selectedItem?.studentFullName"
-      @reviewed="loadQueue"
+      @reviewed="handleDocumentReviewed"
     />
 
     <UiToast ref="toast" />
@@ -885,6 +958,19 @@ useRealtimeRefresh(
   margin-bottom: 0.65rem;
   flex-wrap: wrap;
   flex-shrink: 0;
+}
+
+.pending-apps-banner {
+  margin-bottom: 0.6rem;
+  flex-shrink: 0;
+}
+
+.pending-apps-banner__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .exec-header__left {
