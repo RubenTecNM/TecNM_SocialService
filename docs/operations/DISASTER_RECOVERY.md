@@ -2,6 +2,8 @@
 
 Runbook operativo para **TecNM SSPP** sobre **PostgreSQL 19 nativo en servidor institucional** + almacenamiento documental `tecnm_storage_data`.
 
+- **Objetivos operativos realistas:** **RTO $\le 2$ horas** (detección, ensayo `--dry-run`, restauración de BD + PDFs y verificación) y **RPO $\le 24$ horas** (respaldo diario a las `02:00` + respaldo obligatorio previo a cada actualización).
+
 ---
 
 ## 1. Delimitación de Responsabilidades

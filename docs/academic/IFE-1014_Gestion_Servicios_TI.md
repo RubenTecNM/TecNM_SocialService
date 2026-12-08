@@ -41,8 +41,8 @@
 | :--- | :---: | :--- |
 | **Disponibilidad mensual** | **$\ge 99.0\%$** *(máx. ~7.2 h de indisponibilidad/mes)* | Contenedores con `restart: unless-stopped`, *healthchecks* automáticos (`/health`, `/api/health`), límites de CPU/RAM para evitar *OOM kills*, y alertas Prometheus (`ContainerDown` a 1 min). |
 | **Tiempo de respuesta máximo por transacción** | **$\le 2.0\text{ s}$** *(p95 en operaciones transaccionales)* | Índices en todas las FKs, paginación obligatoria, lecturas analíticas enrutadas a `TecNMReadOnlyDbContext` (con `NoTracking` y réplica opcional) y compresión `gzip` en Nginx. |
-| **RTO (*Recovery Time Objective*)** | **$\le 30\text{ minutos}$** | Restauración automatizada e indolora mediante [scripts/backup/restore-db.sh](../../scripts/backup/restore-db.sh) (detiene solo `tecnm_backend`, sin afectar otras BDs del host) y despliegue reproducible con [scripts/deploy-server.sh](../../scripts/deploy-server.sh). |
-| **RPO (*Recovery Point Objective*)** | **$\le 24\text{ horas}$** *(diario) / **$\approx 0\text{ min}$** *(pre-cambio)* | Respaldo lógico diario automatizado (`02:00`, `pg_dump -Fc -Z 6` + SHA-256 + `tar.gz` de `tecnm_storage_data`) más respaldo obligatorio automático antes de cada `update` o migración. |
+| **RTO (*Recovery Time Objective*)** | **$\le 2\text{ horas}$** | Detección del incidente, ensayo `--dry-run`, restauración aislada mediante [scripts/backup/restore-db.sh](../../scripts/backup/restore-db.sh) (BD + volumen `tecnm_storage_data`, sin afectar otras BDs del servidor) y validación de salud. |
+| **RPO (*Recovery Point Objective*)** | **$\le 24\text{ horas}$** *(diario) / respaldo previo a cada cambio* | Respaldo lógico diario automatizado (`02:00`, `pg_dump -Fc -Z 6` + SHA-256 + `tar.gz` de `tecnm_storage_data`) más respaldo obligatorio automático antes de cada `update` o migración. |
 | **Verificación de Respaldos** | **Mensual (Día 1, 03:30)** | Simulacro automatizado con [scripts/backup/verify-backup.sh](../../scripts/backup/verify-backup.sh) restaurando el respaldo en contenedor efímero `postgres:19-alpine`. |
 
 ---
