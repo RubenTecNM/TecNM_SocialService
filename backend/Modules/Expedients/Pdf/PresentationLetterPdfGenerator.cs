@@ -22,7 +22,7 @@ public sealed class PresentationLetterPdfGenerator(IWebHostEnvironment environme
     public const string TemplateVersionTag = "ss-presentation-letter:v1";
 
     private const string DefaultMotto = "\"2026, Año de Margarita Maza Parada\"";
-    private const string FontFamily = "Century Gothic";
+    private const string FontFamily = "Arial";
     private static readonly CultureInfo EsMx = CultureInfo.GetCultureInfo("es-MX");
 
     private string DocumentsRoot =>

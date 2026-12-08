@@ -143,25 +143,40 @@ public partial class DocumentSeriesService(TecNMDbContext dbContext, TimeProvide
         var series = await dbContext.DocumentSeries
             .SingleOrDefaultAsync(s => s.DocumentType == normType && s.CurrentYear == currentYear, cancellationToken);
 
+        var (defaultPrefix, defaultPattern) = GetDefaultSeriesSpec(normType);
+
         if (series is null)
         {
-            // Auto-crear para el año en curso copiando del año anterior
+            // Auto-crear para el año en curso copiando del año anterior o usando el prefijo oficial
             var previous = await dbContext.DocumentSeries
                 .OrderByDescending(s => s.CurrentYear)
                 .FirstOrDefaultAsync(s => s.DocumentType == normType, cancellationToken);
 
+            var resolvedPrefix = previous is not null && !string.Equals(previous.Prefix, "FOLIO", StringComparison.OrdinalIgnoreCase)
+                ? previous.Prefix
+                : defaultPrefix;
+
             series = new DocumentSeries
             {
                 DocumentType = normType,
-                Prefix = previous?.Prefix ?? "FOLIO",
+                Prefix = resolvedPrefix,
                 CurrentYear = currentYear,
                 CurrentSequence = 0,
-                FormatPattern = previous?.FormatPattern ?? "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}",
+                FormatPattern = previous?.FormatPattern ?? defaultPattern,
                 Description = $"Serie automática {currentYear}"
             };
 
             dbContext.DocumentSeries.Add(series);
             await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        else if (string.Equals(series.Prefix, "FOLIO", StringComparison.OrdinalIgnoreCase) && defaultPrefix != "FOLIO")
+        {
+            // Corrige series auto-creadas anteriormente con el prefijo genérico "FOLIO"
+            series.Prefix = defaultPrefix;
+            if (string.IsNullOrWhiteSpace(series.FormatPattern))
+            {
+                series.FormatPattern = defaultPattern;
+            }
         }
 
         series.CurrentSequence++;
@@ -169,6 +184,16 @@ public partial class DocumentSeriesService(TecNMDbContext dbContext, TimeProvide
 
         return FormatFolio(series.FormatPattern, series.Prefix, series.CurrentSequence, now);
     }
+
+    private static (string Prefix, string Pattern) GetDefaultSeriesSpec(string documentType) => documentType switch
+    {
+        "social_service_presentation_letter" => ("SS_CP", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
+        "internship_presentation_letter" => ("PR", "EJ26/{PREFIX}{SEQ:3}"),
+        "social_service_release_certificate" => ("SSC", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
+        "internship_release_certificate" => ("PPC", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
+        "school_services_act" => ("DGTV", "{PREFIX}{SEQ:3}/{DD}-{MM}-{YYYY}"),
+        _ => ("FOLIO", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}")
+    };
 
     public static string FormatFolio(string pattern, string prefix, int sequence, DateTime date)
     {
