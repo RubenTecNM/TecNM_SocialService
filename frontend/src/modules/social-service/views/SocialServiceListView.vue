@@ -34,7 +34,6 @@ import {
   registerSocialServiceAcceptance,
   registerSocialServicePresentationLetter,
   releaseSocialService,
-  reviewSocialServiceApplication,
   sendSocialServiceSchoolAct,
   updateSocialServiceImpact,
 } from '../api/socialServiceApi'
@@ -199,27 +198,15 @@ const selectedDetail = ref<SocialServiceDetail | null>(null)
 const studentDocs = ref<ExpedientDocument[]>([])
 const isActionRunning = ref(false)
 
-// Modal de Observaciones y Dictamen de Apertura (Anexo XVIII) + Notas del Expediente
+// Modal de Observaciones del Expediente
 const isObservationsModalOpen = ref(false)
-const observationsModalMode = ref<'application' | 'general'>('general')
-const reviewObservations = ref('Cumple con requisitos y vigencia IMSS.')
 const generalObservations = ref('')
 const isSavingObservations = ref(false)
-const applicationDecision = ref<'approve' | 'reject'>('approve')
 
 const observationsValidation = useFormValidation(() => {
   const errors: Record<string, string[]> = {}
-  if (observationsModalMode.value === 'application') {
-    const trimmed = reviewObservations.value.trim()
-    if (applicationDecision.value === 'reject' && !trimmed) {
-      errors.rejectionReason = ['Indica el motivo de observación o rechazo de la solicitud.']
-    } else if (trimmed.length > 1000) {
-      errors.rejectionReason = ['Las observaciones no pueden exceder 1000 caracteres.']
-    }
-  } else {
-    if (generalObservations.value.trim().length > 2000) {
-      errors.observations = ['Las observaciones del expediente admiten máximo 2000 caracteres.']
-    }
+  if (generalObservations.value.trim().length > 2000) {
+    errors.observations = ['Las observaciones del expediente admiten máximo 2000 caracteres.']
   }
   return errors
 })
@@ -228,18 +215,10 @@ const observationsValidation = useFormValidation(() => {
 const isDocReviewOpen = ref(false)
 const selectedDocForReview = ref<ExpedientDocument | null>(null)
 
-function openObservationsModal(mode: 'application' | 'general'): void {
+function openObservationsModal(): void {
   if (!selectedDetail.value) return
-  observationsModalMode.value = mode
   observationsValidation.reset()
-  if (mode === 'application') {
-    reviewObservations.value =
-      selectedDetail.value.application?.officeObservations ||
-      selectedDetail.value.application?.rejectionReason ||
-      'Cumple con requisitos y vigencia IMSS.'
-  } else {
-    generalObservations.value = selectedDetail.value.observations || ''
-  }
+  generalObservations.value = selectedDetail.value.observations || ''
   isObservationsModalOpen.value = true
 }
 
@@ -336,10 +315,6 @@ async function openDetailModal(row: SocialServiceListItem): Promise<void> {
     selectedDetail.value = detail
     studentDocs.value = docs
     detailTab.value = docs.length > 0 ? 'uploaded' : 'checklist'
-    reviewObservations.value =
-      detail.application?.officeObservations ||
-      detail.application?.rejectionReason ||
-      'Cumple con requisitos y vigencia IMSS.'
     generalObservations.value = detail.observations || ''
     isDetailOpen.value = true
   } catch (err: any) {
@@ -360,35 +335,6 @@ async function refreshCurrentDetail(): Promise<void> {
   selectedDetail.value = detail
   studentDocs.value = docs
   await loadData()
-}
-
-async function handleApproveApplication(isAccepted: boolean): Promise<void> {
-  if (!selectedDetail.value) return
-  if (isActionRunning.value) return
-  applicationDecision.value = isAccepted ? 'approve' : 'reject'
-  observationsModalMode.value = 'application'
-  if (!observationsValidation.validate()) return
-  actionValidation.reset()
-  isActionRunning.value = true
-  errorMessage.value = ''
-  try {
-    const updated = await reviewSocialServiceApplication(selectedDetail.value.id, {
-      isAccepted,
-      rejectionReason: isAccepted ? null : reviewObservations.value.trim(),
-      officeObservations: reviewObservations.value.trim(),
-    })
-    successMessage.value = isAccepted
-      ? `Solicitud aprobada y Carta de Presentación emitida (${updated.presentationLetterFolio || 'CP'}).`
-      : 'Solicitud rechazada con observaciones.'
-    isObservationsModalOpen.value = false
-    await refreshCurrentDetail()
-  } catch (err: any) {
-    observationsValidation.apply(err, 'No se pudo dictaminar la solicitud.')
-    actionValidation.apply(err, 'No se pudo completar la operación.')
-    errorMessage.value = problemMessage(err, 'No se pudo dictaminar la solicitud.')
-  } finally {
-    isActionRunning.value = false
-  }
 }
 
 async function handleDocReviewed(reviewedDoc: ExpedientDocument): Promise<void> {
@@ -867,12 +813,9 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
           </div>
         </div>
 
-        <!-- Barra Unificada de Formatos, Dictamen y Pestañas de Vista -->
+        <!-- Barra Unificada de Formatos, Observaciones y Pestañas de Vista -->
         <div class="detail-toolbar">
           <div class="detail-toolbar__group">
-            <UiButton variant="secondary" size="sm" @click="handlePrint('application')">
-              Ver {{ socialDocumentLabel('SOL') }}
-            </UiButton>
             <UiButton
               v-if="selectedDetail.presentationLetterFolio"
               variant="secondary"
@@ -908,17 +851,9 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
               {{ isActDownloading ? 'Descargando Acta…' : 'Descargar Acta Individual' }}
             </UiButton>
             <UiButton
-              v-if="selectedDetail.status === 'requested'"
-              variant="primary"
-              size="sm"
-              @click="openObservationsModal('application')"
-            >
-              Dictaminar Solicitud (Anexo XVIII)
-            </UiButton>
-            <UiButton
               variant="secondary"
               size="sm"
-              @click="openObservationsModal('general')"
+              @click="openObservationsModal"
             >
               Observaciones del Expediente
             </UiButton>
@@ -966,11 +901,7 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
           <UiButton
             variant="secondary"
             size="sm"
-            @click="
-              openObservationsModal(
-                selectedDetail.status === 'requested' ? 'application' : 'general',
-              )
-            "
+            @click="openObservationsModal"
           >
             Editar observaciones
           </UiButton>
@@ -1128,16 +1059,12 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
     </UiDialog>
 
     <!-- ================================================================== -->
-    <!-- MODAL 2: GESTIÓN DE OBSERVACIONES Y DICTAMEN DE SOLICITUD          -->
+    <!-- MODAL 2: OBSERVACIONES ADMINISTRATIVAS DEL EXPEDIENTE              -->
     <!-- ================================================================== -->
     <UiDialog
       v-model="isObservationsModalOpen"
       size="md"
-      :title="
-        observationsModalMode === 'application'
-          ? 'Dictamen y Observaciones de Apertura (Anexo XVIII)'
-          : 'Observaciones del Expediente de Servicio Social'
-      "
+      title="Observaciones del Expediente de Servicio Social"
     >
       <div v-if="selectedDetail" class="observations-modal-body">
         <UiFormErrors :validation="observationsValidation" />
@@ -1147,103 +1074,38 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
           <span>({{ selectedDetail.company.name }})</span>
         </div>
 
-        <template v-if="observationsModalMode === 'application'">
-          <p class="observations-helper">
-            Revisa la Solicitud (Anexo XVIII) y la vigencia IMSS del estudiante. Al aprobar se emitirá automáticamente la Carta de Presentación con folio oficial.
-          </p>
+        <p class="observations-helper">
+          Consulta, redacta o actualiza las observaciones administrativas de seguimiento del expediente de Servicio Social.
+        </p>
 
-          <div class="previous-review-box">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
-              <UiBadge :tone="selectedDetail.student.hasValidImss ? 'success' : 'warning'">
-                {{ selectedDetail.student.hasValidImss ? 'IMSS VIGENTE aprobado' : 'IMSS pendiente de aprobación' }}
-              </UiBadge>
-              <UiButton variant="secondary" size="sm" @click="handlePrint('application')">
-                Ver PDF Solicitud (Anexo XVIII)
-              </UiButton>
-            </div>
-            <p style="margin: 0.2rem 0;">
-              <strong>Responsable:</strong> {{ selectedDetail.application?.dependencyHeadName || selectedDetail.supervisor.fullName }}
-              ({{ selectedDetail.application?.dependencyHeadPosition || selectedDetail.supervisor.position }})
-            </p>
-            <p style="margin: 0.2rem 0;">
-              <strong>Periodo:</strong> {{ selectedDetail.startDate }} al {{ selectedDetail.endDate }}
-            </p>
-            <p style="margin: 0.2rem 0;">
-              <strong>Actividades:</strong> {{ selectedDetail.application?.activitiesOutline || 'Sin descripción' }}
-            </p>
-          </div>
-
-          <div v-if="selectedDetail.application?.reviewedByName" class="previous-review-box">
-            <small>Última revisión por {{ selectedDetail.application.reviewedByName }}:</small>
-            <p>{{ selectedDetail.application.officeObservations || selectedDetail.application.rejectionReason || 'Sin observaciones previas.' }}</p>
-          </div>
-
-          <UiField
-            v-model="reviewObservations"
-            as="textarea"
-            label="Observaciones de Vinculación *"
-            placeholder="Describe las observaciones del dictamen o el motivo de rechazo..."
-            maxlength="1000"
-            v-bind="observationsValidation.field('rejectionReason', 'Observaciones de Vinculación')"
-            :disabled="isActionRunning"
-          />
-        </template>
-
-        <template v-else>
-          <p class="observations-helper">
-            Consulta, redacta o actualiza las observaciones administrativas de seguimiento del expediente de Servicio Social.
-          </p>
-
-          <UiField
-            v-model="generalObservations"
-            as="textarea"
-            label="Observaciones Administrativas del Expediente"
-            placeholder="Escribe notas de seguimiento, acuerdos con la dependencia o aclaraciones..."
-            maxlength="2000"
-            v-bind="observationsValidation.field('observations', 'Observaciones del expediente')"
-            :disabled="isSavingObservations"
-          />
-        </template>
+        <UiField
+          v-model="generalObservations"
+          as="textarea"
+          label="Observaciones Administrativas del Expediente"
+          placeholder="Escribe notas de seguimiento, acuerdos con la dependencia o aclaraciones..."
+          maxlength="2000"
+          v-bind="observationsValidation.field('observations', 'Observaciones del expediente')"
+          :disabled="isSavingObservations"
+        />
       </div>
 
       <template #footer>
         <UiButton
           variant="secondary"
-          :disabled="isActionRunning || isSavingObservations"
+          :disabled="isSavingObservations"
           @click="isObservationsModalOpen = false"
         >
           Cancelar
         </UiButton>
 
-        <template v-if="observationsModalMode === 'application'">
-          <UiButton
-            variant="danger"
-            :disabled="isActionRunning"
-            :loading="isActionRunning && applicationDecision === 'reject'"
-            @click="handleApproveApplication(false)"
-          >
-            Rechazar con Observaciones
-          </UiButton>
-          <UiButton
-            variant="primary"
-            :disabled="isActionRunning"
-            :loading="isActionRunning && applicationDecision === 'approve'"
-            @click="handleApproveApplication(true)"
-          >
-            Aprobar Solicitud
-          </UiButton>
-        </template>
-
-        <template v-else>
-          <UiButton
-            variant="primary"
-            :disabled="isSavingObservations"
-            :loading="isSavingObservations"
-            @click="handleSaveGeneralObservations"
-          >
-            {{ isSavingObservations ? 'Guardando...' : 'Guardar Observaciones' }}
-          </UiButton>
-        </template>
+        <UiButton
+          variant="primary"
+          :disabled="isSavingObservations"
+          :loading="isSavingObservations"
+          @click="handleSaveGeneralObservations"
+        >
+          {{ isSavingObservations ? 'Guardando...' : 'Guardar Observaciones' }}
+        </UiButton>
       </template>
     </UiDialog>
 

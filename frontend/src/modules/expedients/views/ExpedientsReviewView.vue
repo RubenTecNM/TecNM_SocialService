@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { http } from '../../../shared/api/http'
 import { getSocialServices } from '../../social-service/api/socialServiceApi'
+import SocialApplicationReviewDialog from '../../social-service/components/SocialApplicationReviewDialog.vue'
 import type { SocialServiceListItem } from '../../social-service/types/socialService'
 import {
   socialDocumentLabel,
@@ -33,11 +34,11 @@ const documentCatalog: Record<string, { title: string; anexo: string }> = {
   CT: { title: 'Carta de Terminación y Liberación', anexo: 'Constancia 480 h' },
 }
 
-const router = useRouter()
-const queue = ref<ReviewQueueItem[]>([])
-const pendingSocialApplications = ref<SocialServiceListItem[]>([])
-const pendingSocialApplicationsTotal = ref(0)
-const followUpStudentSearch = ref<{ controlNumber: string; fullName: string } | null>(null)
+interface ReviewQueueRow extends ReviewQueueItem {
+  isSocialApplication?: boolean
+}
+
+const queue = ref<ReviewQueueRow[]>([])
 const loadError = ref(false)
 const isLoading = ref(true)
 const toast = ref<InstanceType<typeof UiToast> | null>(null)
@@ -118,7 +119,38 @@ function updateAnimatedKpis(): void {
   requestAnimationFrame(tick)
 }
 
-function sortNewestFirst(items: ReviewQueueItem[]): ReviewQueueItem[] {
+function mapSocialApplicationToRow(ss: SocialServiceListItem): ReviewQueueRow {
+  return {
+    id: -ss.id,
+    studentId: ss.studentId,
+    studentControlNumber: ss.studentControlNumber,
+    studentFullName: ss.studentFullName,
+    careerCode: ss.careerCode,
+    careerName: ss.careerCode,
+    tramiteType: 'social_service',
+    tramiteId: ss.id,
+    documentCode: 'SOL',
+    originalFileName: `Solicitud_${ss.studentControlNumber}.pdf`,
+    fileMimeType: 'application/pdf',
+    fileSizeBytes: 0,
+    status: ss.status === 'requested' ? 'pending' : 'approved',
+    rejectionReason: undefined,
+    reviewedByName: undefined,
+    reviewedAt: undefined,
+    createdAt: ss.updatedAt,
+    isSocialApplication: true,
+  }
+}
+
+function shouldIncludeSocialApplications(): boolean {
+  if (!canReadProcess('social_service')) return false
+  if (modalityFilter.value !== 'all' && modalityFilter.value !== 'social_service') return false
+  if (docCodeFilter.value && docCodeFilter.value !== 'SOL') return false
+  if (statusFilter.value === 'rejected') return false
+  return true
+}
+
+function sortNewestFirst(items: ReviewQueueRow[]): ReviewQueueRow[] {
   return [...items].sort((a, b) => {
     const timeDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     if (timeDiff !== 0) return timeDiff
@@ -130,19 +162,38 @@ async function loadQueue(): Promise<void> {
   const sequence = ++requestSequence
   isLoading.value = true
   try {
-    const data = await getReviewQueuePage({
-      page: page.value,
-      pageSize,
-      status: statusFilter.value,
-      tramiteType: modalityFilter.value === 'all' ? undefined : modalityFilter.value,
-      documentCode: docCodeFilter.value || undefined,
-      search: searchQuery.value.trim() || undefined,
-    })
+    const includeApps = shouldIncludeSocialApplications()
+    const [data, ssData] = await Promise.all([
+      getReviewQueuePage({
+        page: page.value,
+        pageSize,
+        status: statusFilter.value,
+        tramiteType: modalityFilter.value === 'all' ? undefined : modalityFilter.value,
+        documentCode: docCodeFilter.value || undefined,
+        search: searchQuery.value.trim() || undefined,
+      }),
+      includeApps
+        ? getSocialServices({
+            page: 1,
+            pageSize: 50,
+            status: statusFilter.value === 'pending' ? 'requested' : undefined,
+            search: searchQuery.value.trim() || undefined,
+          }).catch(() => ({ items: [] as SocialServiceListItem[], totalItems: 0 }))
+        : Promise.resolve({ items: [] as SocialServiceListItem[], totalItems: 0 }),
+    ])
     if (sequence !== requestSequence) return
-    totalPages.value = Math.max(1, data.totalPages || Math.ceil((data.totalItems || 0) / pageSize))
-    totalItems.value = data.totalItems
+
+    const appRows = (ssData.items || [])
+      .filter((ss) => ss.status !== 'cancelled' && ss.status !== 'non_compliant')
+      .map(mapSocialApplicationToRow)
+      .filter((row) => statusFilter.value === 'all' || row.status === statusFilter.value)
+
+    const merged = page.value === 1 ? [...(data.items || []), ...appRows] : (data.items || [])
+    const combinedTotal = (data.totalItems || 0) + appRows.length
+    totalPages.value = Math.max(1, data.totalPages || Math.ceil(combinedTotal / pageSize))
+    totalItems.value = combinedTotal
     loadError.value = false
-    queue.value = sortNewestFirst(data.items || [])
+    queue.value = sortNewestFirst(merged)
   } catch {
     if (sequence !== requestSequence) return
     totalItems.value = 0
@@ -261,7 +312,7 @@ function getDocMeta(code: string): { title: string; anexo: string } {
 
 // Visor / Previsualización de PDF en Modal Amplio (size="full")
 const isPdfViewerOpen = ref(false)
-const pdfPreviewItem = ref<ReviewQueueItem | null>(null)
+const pdfPreviewItem = ref<ReviewQueueRow | null>(null)
 const pdfBlobUrl = ref<string | null>(null)
 
 function releasePdfUrl(): void {
@@ -273,7 +324,7 @@ watch(isPdfViewerOpen, (open) => {
 })
 onBeforeUnmount(releasePdfUrl)
 
-async function handleViewPdf(doc: ReviewQueueItem): Promise<void> {
+async function handleViewPdf(doc: ReviewQueueRow): Promise<void> {
   pdfPreviewItem.value = doc
   if (pdfBlobUrl.value) {
     window.URL.revokeObjectURL(pdfBlobUrl.value)
@@ -281,7 +332,10 @@ async function handleViewPdf(doc: ReviewQueueItem): Promise<void> {
   }
 
   try {
-    const blob = await getDocumentBlob(doc.id)
+    const blob =
+      doc.isSocialApplication && doc.tramiteId
+        ? (await http.get(`/social-services/${doc.tramiteId}/pdf/application`, { responseType: 'blob' })).data
+        : await getDocumentBlob(doc.id)
     pdfBlobUrl.value = window.URL.createObjectURL(blob)
   } catch {
     pdfBlobUrl.value = null
@@ -297,12 +351,29 @@ function proceedFromViewerToReview(): void {
   openReview(target)
 }
 
-// Modal de Dictamen Técnico
-const selectedItem = ref<ReviewQueueItem | null>(null)
+// Modal de Dictamen Técnico (Documentos y Solicitud SS)
+const selectedItem = ref<ReviewQueueRow | null>(null)
 const isDialogOpen = ref(false)
-function openReview(item: ReviewQueueItem): void {
+const selectedSocialAppId = ref<number | null>(null)
+const isSocialAppDialogOpen = ref(false)
+
+function openReview(item: ReviewQueueRow): void {
+  if (item.isSocialApplication && item.tramiteId) {
+    selectedSocialAppId.value = item.tramiteId
+    isSocialAppDialogOpen.value = true
+    return
+  }
   selectedItem.value = item
   isDialogOpen.value = true
+}
+
+function handleSocialAppReviewed(detail: { presentationLetterFolio?: string | null; status: string }): void {
+  toast.value?.show(
+    detail.status === 'approved'
+      ? `Solicitud aprobada y Carta de Presentación emitida (${detail.presentationLetterFolio || 'CP'}).`
+      : 'Solicitud dictaminada con observaciones.',
+  )
+  void loadQueue()
 }
 
 function openNextPending(): void {
@@ -326,52 +397,13 @@ const documentCodeChips = computed(() =>
   })),
 )
 
-async function loadPendingSocialApplications(): Promise<void> {
-  if (!canReadProcess('social_service')) return
-  try {
-    const res = await getSocialServices({ status: 'requested', page: 1, pageSize: 10 })
-    pendingSocialApplications.value = res.items || []
-    pendingSocialApplicationsTotal.value = res.totalItems ?? pendingSocialApplications.value.length
-  } catch {
-    pendingSocialApplications.value = []
-    pendingSocialApplicationsTotal.value = 0
-  }
-}
-
-async function handleDocumentReviewed(reviewed: { studentId: number; documentCode: string; status: string }): Promise<void> {
-  const reviewedItem = selectedItem.value
-  await Promise.all([loadQueue(), loadPendingSocialApplications()])
-  if (reviewed.documentCode === 'IMSS' && reviewed.status === 'approved') {
-    const match = pendingSocialApplications.value.find((s) => s.studentId === reviewed.studentId)
-    if (match) {
-      followUpStudentSearch.value = {
-        controlNumber: match.studentControlNumber,
-        fullName: match.studentFullName,
-      }
-      toast.value?.show(`IMSS aprobado. Dictamina la solicitud de Servicio Social de ${match.studentFullName}.`)
-    } else if (reviewedItem && pendingSocialApplicationsTotal.value > 0) {
-      followUpStudentSearch.value = {
-        controlNumber: reviewedItem.studentControlNumber,
-        fullName: reviewedItem.studentFullName,
-      }
-    }
-  }
-}
-
-function goToSocialApplications(search?: string): void {
-  void router.push({
-    path: '/social-service',
-    query: search ? { status: 'requested', search } : { status: 'requested' },
-  })
-}
-
 onMounted(() => {
-  void Promise.all([loadQueue(), loadPendingSocialApplications()])
+  void loadQueue()
 })
 
 useRealtimeRefresh(
   (evt) => evt.eventType.startsWith('document.') || evt.eventType === 'tramite.updated',
-  () => Promise.all([loadQueue(), loadPendingSocialApplications()]),
+  () => loadQueue(),
 )
 </script>
 
@@ -442,33 +474,6 @@ useRealtimeRefresh(
         </button>
       </div>
     </header>
-
-    <!-- Aviso de solicitudes de Servicio Social pendientes de dictaminar -->
-    <UiAlert
-      v-if="canReadProcess('social_service') && pendingSocialApplicationsTotal > 0"
-      :tone="followUpStudentSearch ? 'success' : 'info'"
-      class="pending-apps-banner"
-    >
-      <div class="pending-apps-banner__row">
-        <span>
-          <template v-if="followUpStudentSearch">
-            <strong>IMSS validado para {{ followUpStudentSearch.fullName }}.</strong>
-            Continúa dictaminando su solicitud de Servicio Social para emitir automáticamente la Carta de Presentación.
-          </template>
-          <template v-else>
-            Hay <strong>{{ pendingSocialApplicationsTotal }}</strong>
-            {{ pendingSocialApplicationsTotal === 1 ? 'solicitud' : 'solicitudes' }} de Servicio Social (Anexo XVIII) pendientes de dictamen para emitir Carta de Presentación.
-          </template>
-        </span>
-        <UiButton
-          variant="primary"
-          size="sm"
-          @click="goToSocialApplications(followUpStudentSearch?.controlNumber)"
-        >
-          {{ followUpStudentSearch ? 'Dictaminar solicitud ahora' : 'Ir a dictaminar solicitudes' }}
-        </UiButton>
-      </div>
-    </UiAlert>
 
     <!-- Área Principal en 2 Columnas a Pantalla Completa -->
     <div class="workspace-grid">
@@ -704,9 +709,13 @@ useRealtimeRefresh(
                       {{ row.originalFileName }}
                     </span>
                     <small class="file-meta">
-                      Enviado: <strong>{{ formatSubmittedDate(row.createdAt) }}</strong> · PDF ({{
-                        formatFileSize(row.fileSizeBytes)
-                      }})
+                      Enviado: <strong>{{ formatSubmittedDate(row.createdAt) }}</strong>
+                      <template v-if="row.isSocialApplication">
+                        · Anexo XVIII (Datos registrados)
+                      </template>
+                      <template v-else>
+                        · PDF ({{ formatFileSize(row.fileSizeBytes) }})
+                      </template>
                     </small>
                   </div>
                 </td>
@@ -932,7 +941,14 @@ useRealtimeRefresh(
       v-model="isDialogOpen"
       :document="selectedItem"
       :student-name="selectedItem?.studentFullName"
-      @reviewed="handleDocumentReviewed"
+      @reviewed="loadQueue"
+    />
+
+    <!-- Modal 3: Dictamen de Solicitud de Servicio Social (Anexo XVIII) -->
+    <SocialApplicationReviewDialog
+      v-model="isSocialAppDialogOpen"
+      :tramite-id="selectedSocialAppId"
+      @reviewed="handleSocialAppReviewed"
     />
 
     <UiToast ref="toast" />
@@ -958,19 +974,6 @@ useRealtimeRefresh(
   margin-bottom: 0.65rem;
   flex-wrap: wrap;
   flex-shrink: 0;
-}
-
-.pending-apps-banner {
-  margin-bottom: 0.6rem;
-  flex-shrink: 0;
-}
-
-.pending-apps-banner__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
 }
 
 .exec-header__left {

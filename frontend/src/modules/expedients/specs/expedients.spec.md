@@ -90,7 +90,7 @@ Carta Compromiso: descarga directa con domicilio de solicitud, teléfono del per
 
 ## Revisión conjunta IMSS y solicitudes SS
 
-La bandeja `/expedients/review` muestra un aviso accionable cuando existen solicitudes de Servicio Social en estado `requested` pendientes de dictamen (enlace a `/social-service?status=requested`). Al aprobar un documento `IMSS`, si el alumno tiene solicitud SS en `requested`, notifica y ofrece acceso directo para dictaminarla.
+La bandeja `/expedients/review` integra las solicitudes de Servicio Social (`SOL`) directamente como filas en la tabla de revisión (con filtros, búsqueda, KPIs, visor PDF embebido del Anexo XVIII y diálogo de dictamen), sin banner superior. El Panel Principal (`/`) también lista las solicitudes SS pendientes (`requested`) dentro de Documentos Pendientes de Validación con acceso directo al dictamen. En `ExpedientChecklist.vue`, la tarjeta `SOL` incluye el botón `Ver 1. Solicitud` que abre el PDF embebido con opción de descarga.
 
 ## Validación uniforme
 

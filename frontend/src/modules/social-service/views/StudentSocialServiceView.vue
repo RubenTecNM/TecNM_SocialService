@@ -434,9 +434,7 @@ watchValidation(isEditApplicationModalOpen, () => editApplicationValidation.rese
           <UiFormErrors :validation="applicationValidation" />
           <UiField label="Modalidad del Servicio Social *" v-bind="applicationValidation.field('modality', 'Modalidad del Servicio Social *')" v-slot="{ controlAttrs }">
             <select v-bind="controlAttrs" v-model="openForm.modality" @change="handleModalityChange">
-              <option value="internal">
-                Local en el TecNM (Genera Carta de Aceptación automática)
-              </option>
+              <option value="internal">Local en el TecNM</option>
               <option value="external">Dependencia Externa (Gobierno / Asociación Civil)</option>
             </select>
           </UiField>

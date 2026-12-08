@@ -89,8 +89,8 @@ Apertura SS: enviar Solicitud e IMSS juntos mediante POST /api/social-services/s
 
 ## Carta de Presentación SS automática y corrección de solicitud
 
-- Al aprobar la solicitud en `/social-service`, el backend emite automáticamente la Carta de Presentación (`SS_CP...`) y el detalle administrativo muestra de inmediato el folio y botón de descarga. Trámites previos en `approved` sin `CP` muestran acción para emitirla.
-- En el portal del alumno (`/social-service/my`), `CP` no permite carga manual; muestra estado y botón de descarga cuando fue emitida. Si la solicitud está en `requested` y fue rechazada con observaciones, el alumno puede editar y reenviar los datos (`PUT /api/social-services/{id}`).
+- El dictamen de solicitud (`SOL`) se realiza desde Revisión Documental (`/expedients/review`) y Panel Principal (`/`) mediante diálogo con visor PDF embebido; al aprobar, el backend emite automáticamente la Carta de Presentación (`SS_CP...`). En el modal Expediente SS de `/social-service` no se muestra botón superior de dictamen ni descarga externa de solicitud; el PDF de solicitud se abre desde la tarjeta `SOL` del checklist en visor embebido con descarga. Trámites previos en `approved` sin `CP` muestran acción para emitirla.
+- En el portal del alumno (`/social-service/my`), la opción local se etiqueta `Local en el TecNM`, `CP` no permite carga manual y muestra botón de descarga cuando fue emitida. Si la solicitud está en `requested` y fue rechazada con observaciones, el alumno puede editar y reenviar los datos (`PUT /api/social-services/{id}`).
 
 ## Validación uniforme
 

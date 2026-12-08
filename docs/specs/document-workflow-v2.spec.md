@@ -10,7 +10,7 @@ Al aprobar la solicitud (`requested -> approved`), el backend exige IMSS vigente
 
 La generación reserva espacios en blanco limpios para firma autógrafa, sello institucional y logotipo conmemorativo inferior derecho; si en el futuro se configuran PNGs válidos para firma/sello o logo derecho, se estampan automáticamente sin alterar el flujo. El alumno no carga `CP`; `GET /api/social-services/{id}/pdf/presentation_letter` devuelve siempre los bytes persistidos de la evidencia `CP` aprobada. `POST /api/social-services/{id}/presentation-letter` queda como respaldo idempotente para trámites aprobados previamente sin `CP`.
 
-La bandeja de Revisión Documental (`/expedients/review`) visibiliza las solicitudes SS en estado `requested` pendientes de dictamen y, al aprobar un documento `IMSS` cuyo alumno tenga solicitud SS `requested`, ofrece acceso directo para dictaminarla.
+La bandeja de Revisión Documental (`/expedients/review`) y el Panel Principal (`/`) incluyen las solicitudes SS (`SOL`) directamente en la lista de elementos por dictaminar, con visor PDF embebido del Anexo XVIII y dictamen en diálogo dedicado, sin banner superior. En el modal administrativo de Expediente SS, `SOL` se consulta desde su propia tarjeta del checklist en visor PDF embebido con opción de descarga.
 
 ## Flujo y permisos
 

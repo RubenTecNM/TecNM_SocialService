@@ -13,6 +13,7 @@ import type { InternshipDetail, InternshipListItem } from '../../internships/typ
 import { getDashboardMetrics } from '../../reports/api/reportsApi'
 import type { DashboardMetrics } from '../../reports/types/reports'
 import { getMySocialService, getSocialServices } from '../../social-service/api/socialServiceApi'
+import SocialApplicationReviewDialog from '../../social-service/components/SocialApplicationReviewDialog.vue'
 import type {
   SocialServiceDetail,
   SocialServiceListItem,
@@ -36,9 +37,21 @@ const myInternship = ref<InternshipDetail | null>(null)
 // Datos para vista de Personal / Vinculación
 const dashboard = ref<DashboardMetrics | null>(null)
 const pendingDocs = ref<ReviewQueueItem[]>([])
+const pendingSocialApps = ref<SocialServiceListItem[]>([])
+const selectedSocialAppId = ref<number | null>(null)
+const isSocialAppReviewOpen = ref(false)
 const recentSS = ref<SocialServiceListItem[]>([])
 const recentPP = ref<InternshipListItem[]>([])
 const tramiteTab = ref<'all' | 'social_service' | 'internship'>('all')
+
+function openSocialAppReview(tramiteId: number): void {
+  selectedSocialAppId.value = tramiteId
+  isSocialAppReviewOpen.value = true
+}
+
+const totalPendingReviewCount = computed(
+  () => (dashboard.value?.pendingDocumentReviews ?? pendingDocs.value.length) + pendingSocialApps.value.length,
+)
 
 const isStaff = computed(() => {
   const roles = user.value?.roles ?? []
@@ -83,7 +96,7 @@ function animateStaffKpis(): void {
   const targets = {
     ss: totalSSCount.value,
     pp: totalPPCount.value,
-    pendingDocs: dashboard.value?.pendingDocumentReviews ?? pendingDocs.value.length,
+    pendingDocs: totalPendingReviewCount.value,
     pnc: dashboard.value?.openNonConformances ?? 0,
   }
 
@@ -252,11 +265,14 @@ async function loadData(): Promise<void> {
       mySocialService.value = ss
       myInternship.value = pp
     } else if (isStaff.value) {
-      const [dash, docs, ssRes, ppRes] = await Promise.all([
+      const [dash, docs, ssPendingRes, ssRes, ppRes] = await Promise.all([
         getDashboardMetrics().catch(() => null),
         hasRole('admin', 'department_head', 'social_service_officer', 'internship_coordinator')
           ? getReviewQueue('pending', { pageSize: 10 }).catch(() => [])
           : Promise.resolve([]),
+        canReadProcess('social_service')
+          ? getSocialServices({ status: 'requested', pageSize: 10 }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
         canReadProcess('social_service')
           ? getSocialServices({ pageSize: 6 }).catch(() => ({ items: [] }))
           : Promise.resolve({ items: [] }),
@@ -266,6 +282,7 @@ async function loadData(): Promise<void> {
       ])
       dashboard.value = dash
       pendingDocs.value = docs
+      pendingSocialApps.value = ssPendingRes.items ?? []
       recentSS.value = ssRes.items ?? []
       recentPP.value = ppRes.items ?? []
       animateStaffKpis()
@@ -319,7 +336,7 @@ useRealtimeRefresh(
               size="sm"
               @click="router.push('/expedients/review')"
             >
-              Cola de Revisión ({{ dashboard?.pendingDocumentReviews ?? pendingDocs.length }})
+              Cola de Revisión ({{ totalPendingReviewCount }})
             </UiButton>
           </div>
         </div>
@@ -647,7 +664,7 @@ useRealtimeRefresh(
           <div class="panel-head">
             <div class="panel-head__left">
               <h2 class="panel-title">Documentos Pendientes de Validación</h2>
-              <UiBadge tone="warning">{{ pendingDocs.length }} en espera</UiBadge>
+              <UiBadge tone="warning">{{ pendingDocs.length + pendingSocialApps.length }} en espera</UiBadge>
             </div>
             <UiButton
               v-if="hasRole('admin', 'department_head', 'social_service_officer', 'internship_coordinator')"
@@ -660,10 +677,38 @@ useRealtimeRefresh(
           </div>
 
           <div class="panel-scroll">
-            <div v-if="pendingDocs.length === 0" class="empty-box">
+            <div v-if="pendingDocs.length === 0 && pendingSocialApps.length === 0" class="empty-box">
               No hay documentos pendientes de dictamen en la cola de revisión.
             </div>
             <div v-else class="list-stack">
+              <article
+                v-for="ss in pendingSocialApps"
+                :key="`sol-${ss.id}`"
+                class="list-item-row"
+              >
+                <div class="item-main">
+                  <div class="item-title">
+                    <span class="mono-code">{{ ss.studentControlNumber }}</span>
+                    <strong class="student-name">{{ ss.studentFullName }}</strong>
+                    <UiBadge tone="info">{{ ss.careerCode }}</UiBadge>
+                  </div>
+                  <div class="item-sub">
+                    <UiBadge tone="info">Servicio Social</UiBadge>
+                    <span class="doc-file">
+                      <strong>{{ socialDocumentLabel('SOL') }}</strong>
+                      · Anexo XVIII · {{ ss.companyName }}
+                    </span>
+                  </div>
+                </div>
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  @click="openSocialAppReview(ss.id)"
+                >
+                  Dictaminar Solicitud
+                </UiButton>
+              </article>
+
               <article v-for="doc in pendingDocs" :key="doc.id" class="list-item-row">
                 <div class="item-main">
                   <div class="item-title">
@@ -672,8 +717,14 @@ useRealtimeRefresh(
                     <UiBadge tone="info">{{ doc.careerCode }}</UiBadge>
                   </div>
                   <div class="item-sub">
-                    <UiBadge :tone="doc.tramiteType === 'social_service' ? 'info' : 'purple'">
-                      {{ doc.tramiteType === 'social_service' ? 'Servicio Social' : 'Prácticas' }}
+                    <UiBadge :tone="doc.tramiteType === 'social_service' ? 'info' : doc.tramiteType === 'general' ? 'warning' : 'purple'">
+                      {{
+                        doc.tramiteType === 'social_service'
+                          ? 'Servicio Social'
+                          : doc.tramiteType === 'general'
+                            ? 'General / IMSS'
+                            : 'Prácticas'
+                      }}
                     </UiBadge>
                     <span class="doc-file">
                       <strong>
@@ -831,6 +882,11 @@ useRealtimeRefresh(
         </UiCard>
       </div>
     </div>
+    <SocialApplicationReviewDialog
+      v-model="isSocialAppReviewOpen"
+      :tramite-id="selectedSocialAppId"
+      @reviewed="loadData"
+    />
   </UiBasePage>
 </template>
 

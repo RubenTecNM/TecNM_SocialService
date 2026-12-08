@@ -222,7 +222,13 @@ async function confirmUpload(): Promise<void> {
               :disabled="!!busy"
               @click="view(item)"
             >
-              {{ item.templateKey ? 'Descargar plantilla' : 'Descargar prellenado' }}
+              {{
+                item.code === 'SOL' && tramiteType === 'social_service'
+                  ? `Ver ${socialDocumentLabel('SOL')}`
+                  : item.templateKey
+                    ? 'Descargar plantilla'
+                    : 'Descargar prellenado'
+              }}
             </UiButton>
             <UiButton
               v-if="current(item.code)"
