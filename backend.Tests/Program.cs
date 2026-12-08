@@ -283,7 +283,6 @@ Check(fontChecks.Count == 2, "Required PDF fonts (Arial and Century Gothic) must
     try { generator.Template("../../invalid"); throw new Exception("Invalid template accepted"); }
     catch (ConflictException) { }
 }
-else Console.WriteLine("PDF rendering checks skipped: set DOCUMENT_TEST_FONTS to authorized Arial/Century Gothic fonts.");
 await AccountMigrationChecks.RunAsync();
 await RoleUnificationMigrationChecks.RunAsync();
 await InstitutionalIdentifiersChecks.RunAsync();

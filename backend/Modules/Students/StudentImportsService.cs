@@ -23,21 +23,19 @@ public partial class StudentImportsService(
 
     private static readonly string[] TemplateHeaders =
     [
-        "control_number",
-        "first_surname",
-        "second_surname",
-        "first_name",
-        "career_code",
-        "curp",
-        "gender",
-        "shift",
-        "current_semester",
-        "completed_credits",
-        "institutional_email",
-        "personal_email",
-        "phone_number",
-        "has_disability",
-        "disability_description"
+        "No. de Control",
+        "Primer Apellido",
+        "Segundo Apellido",
+        "Nombre(s)",
+        "Carrera",
+        "Correo Institucional",
+        "CURP",
+        "Sexo",
+        "Turno",
+        "Semestre",
+        "Créditos Aprobados",
+        "Teléfono",
+        "Discapacidad"
     ];
 
     private static readonly string[] TemplateExampleRow =
@@ -47,16 +45,14 @@ public partial class StudentImportsService(
         "ARZOLA",
         "HECTOR GABRIEL",
         "INF",
-        "",
-        "M",
-        "morning",
-        "7",
-        "156",
         "i23050363@monclova.tecnm.mx",
         "",
+        "M",
+        "Matutino",
+        "7",
+        "156",
         "8661234567",
-        "false",
-        ""
+        "No"
     ];
 
     [GeneratedRegex(@"^([A-Z]+)(\d+)$")]
@@ -111,6 +107,14 @@ public partial class StudentImportsService(
             var sb = new StringBuilder();
             sb.AppendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
             sb.AppendLine("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
+            sb.AppendLine("""  <cols>""");
+            for (var c = 0; c < TemplateHeaders.Length; c++)
+            {
+                var width = Math.Max(TemplateHeaders[c].Length, TemplateExampleRow[c].Length) + 5;
+                var colNum = c + 1;
+                sb.AppendLine($"""    <col min="{colNum}" max="{colNum}" width="{width}" customWidth="1"/>""");
+            }
+            sb.AppendLine("""  </cols>""");
             sb.AppendLine("""  <sheetData>""");
             AppendSheetRow(sb, 1, TemplateHeaders);
             AppendSheetRow(sb, 2, TemplateExampleRow);
@@ -270,11 +274,12 @@ public partial class StudentImportsService(
         var headerMap = MapColumns(rawRows[0]);
         if (!headerMap.ContainsKey("control_number") ||
             !headerMap.ContainsKey("career_code") ||
+            !headerMap.ContainsKey("institutional_email") ||
             (!headerMap.ContainsKey("first_name") && !headerMap.ContainsKey("full_name")))
         {
             throw new BusinessRuleException(
                 "student_imports.invalid_layout",
-                "El archivo no contiene las columnas obligatorias (control_number/matrícula, nombre y career_code/carrera). Descargue la plantilla oficial.");
+                "El archivo no contiene las columnas obligatorias (No. de Control, Primer Apellido, Nombre(s), Carrera y Correo Institucional). Descargue la plantilla oficial.");
         }
 
         // Guardar copia física del archivo importado
@@ -371,11 +376,14 @@ public partial class StudentImportsService(
                 }
 
                 var gender = NormalizeGender(GetCell(rowCells, headerMap, "gender"));
-                var shift = NormalizeShift(GetCell(rowCells, headerMap, "shift"));
+                var rawShift = GetCell(rowCells, headerMap, "shift")?.Trim();
+                var shiftProvided = !string.IsNullOrWhiteSpace(rawShift);
+                var shift = NormalizeShift(rawShift);
 
                 var semester = 7;
                 var rawSemester = GetCell(rowCells, headerMap, "current_semester")?.Trim();
-                if (!string.IsNullOrWhiteSpace(rawSemester))
+                var semesterProvided = !string.IsNullOrWhiteSpace(rawSemester);
+                if (semesterProvided)
                 {
                     if (!int.TryParse(rawSemester, NumberStyles.Integer, CultureInfo.InvariantCulture, out semester) ||
                         semester < 1 || semester > 15)
@@ -388,7 +396,8 @@ public partial class StudentImportsService(
 
                 var credits = 156;
                 var rawCredits = GetCell(rowCells, headerMap, "completed_credits")?.Trim();
-                if (!string.IsNullOrWhiteSpace(rawCredits))
+                var creditsProvided = !string.IsNullOrWhiteSpace(rawCredits);
+                if (creditsProvided)
                 {
                     if (!int.TryParse(rawCredits, NumberStyles.Integer, CultureInfo.InvariantCulture, out credits) ||
                         credits < 0 || credits > career.TotalCredits)
@@ -402,38 +411,65 @@ public partial class StudentImportsService(
                 var institutionalEmail = GetCell(rowCells, headerMap, "institutional_email")?.Trim().ToLowerInvariant();
                 var personalEmail = GetCell(rowCells, headerMap, "personal_email")?.Trim().ToLowerInvariant();
                 var phone = GetCell(rowCells, headerMap, "phone_number")?.Trim();
-                var hasDisability = ParseBool(GetCell(rowCells, headerMap, "has_disability"));
-                var disabilityDesc = hasDisability ? (GetCell(rowCells, headerMap, "disability_description")?.Trim() ?? "Reportada en padrón") : null;
+                var rawHasDisability = GetCell(rowCells, headerMap, "has_disability")?.Trim();
+                var hasDisabilityProvided = !string.IsNullOrWhiteSpace(rawHasDisability);
+                var rawDisabilityDesc = GetCell(rowCells, headerMap, "disability_description")?.Trim();
+                var disabilityDescProvided = !string.IsNullOrWhiteSpace(rawDisabilityDesc);
 
                 dbContext.ChangeTracker.Clear();
                 try
                 {
                     institutionalEmail = StudentAccountsService.NormalizeEmail(institutionalEmail);
-                    StudentsService.ValidateRequest(new StudentRequest(career.Id, rawControl, curp, firstName, firstSurname, secondSurname,
-                        gender, shift, hasDisability, disabilityDesc, institutionalEmail, personalEmail, phone, semester, credits), career.TotalCredits);
                     if (successfulControls.Contains(rawControl) || successfulEmails.Contains(institutionalEmail))
                         throw new ConflictException("student_imports.duplicate_row", "Matrícula o correo repetido en una fila guardada de este archivo.");
+
                     await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-                    var progress = StudentsService.CalculateProgress(credits, career.TotalCredits);
                     var student = await dbContext.Students.SingleOrDefaultAsync(s => s.ControlNumber == rawControl, cancellationToken);
+
+                    // Preserve existing DB values when optional columns/cells are omitted during reimport.
+                    var effectiveSecondSurname = headerMap.ContainsKey("second_surname")
+                        ? (string.IsNullOrWhiteSpace(secondSurname) ? null : secondSurname)
+                        : student?.SecondSurname;
+                    var effectiveCurp = string.IsNullOrWhiteSpace(curp) ? student?.Curp : curp;
+                    var effectiveGender = gender ?? student?.Gender;
+                    var effectiveShift = shiftProvided || student is null ? shift : student.Shift;
+                    var effectiveSemester = semesterProvided || student is null ? semester : student.CurrentSemester;
+                    var effectiveCredits = creditsProvided || student is null ? credits : student.CompletedCredits;
+                    var effectivePersonalEmail = string.IsNullOrWhiteSpace(personalEmail) ? student?.PersonalEmail : personalEmail;
+                    var effectivePhone = string.IsNullOrWhiteSpace(phone) ? student?.PhoneNumber : phone;
+                    var effectiveHasDisability = hasDisabilityProvided
+                        ? ParseBool(rawHasDisability)
+                        : (student?.HasDisability ?? false);
+                    var effectiveDisabilityDesc = !effectiveHasDisability
+                        ? null
+                        : disabilityDescProvided
+                            ? rawDisabilityDesc
+                            : (!string.IsNullOrWhiteSpace(student?.DisabilityDescription)
+                                ? student.DisabilityDescription
+                                : "Reportada en padrón");
+
+                    StudentsService.ValidateRequest(new StudentRequest(career.Id, rawControl, effectiveCurp, firstName, firstSurname, effectiveSecondSurname,
+                        effectiveGender, effectiveShift, effectiveHasDisability, effectiveDisabilityDesc, institutionalEmail, effectivePersonalEmail, effectivePhone, effectiveSemester, effectiveCredits), career.TotalCredits);
+
+                    var progress = StudentsService.CalculateProgress(effectiveCredits, career.TotalCredits);
                     if (student is not null)
                     {
                         student.CareerId = career.Id;
                         student.ImportBatchId = batch.Id;
                         student.FirstSurname = firstSurname;
-                        student.SecondSurname = string.IsNullOrWhiteSpace(secondSurname) ? null : secondSurname;
+                        student.SecondSurname = effectiveSecondSurname;
                         student.FirstName = firstName;
-                        student.Curp = string.IsNullOrWhiteSpace(curp) ? student.Curp : curp;
-                        student.Gender = gender ?? student.Gender;
-                        student.Shift = shift;
-                        student.CurrentSemester = semester;
-                        student.CompletedCredits = credits;
+                        student.Curp = effectiveCurp;
+                        student.Gender = effectiveGender;
+                        student.Shift = effectiveShift;
+                        student.CurrentSemester = effectiveSemester;
+                        student.CompletedCredits = effectiveCredits;
                         student.CurriculumProgressPercentage = progress;
-                        student.InstitutionalEmail = string.IsNullOrWhiteSpace(institutionalEmail) ? student.InstitutionalEmail : institutionalEmail;
-                        student.PersonalEmail = string.IsNullOrWhiteSpace(personalEmail) ? student.PersonalEmail : personalEmail;
-                        student.PhoneNumber = string.IsNullOrWhiteSpace(phone) ? student.PhoneNumber : phone;
-                        student.HasDisability = hasDisability;
-                        student.DisabilityDescription = disabilityDesc;
+                        student.InstitutionalEmail = institutionalEmail;
+                        student.PersonalEmail = effectivePersonalEmail;
+                        student.PhoneNumber = effectivePhone;
+                        student.HasDisability = effectiveHasDisability;
+                        student.DisabilityDescription = effectiveDisabilityDesc;
                         student.IsEnrolled = true;
                     }
                     else
@@ -444,25 +480,24 @@ public partial class StudentImportsService(
                             SocialServiceEligiblePeriodId = periodId,
                             ImportBatchId = batch.Id,
                             ControlNumber = rawControl,
-                            Curp = string.IsNullOrWhiteSpace(curp) ? null : curp,
+                            Curp = effectiveCurp,
                             FirstSurname = firstSurname,
-                            SecondSurname = string.IsNullOrWhiteSpace(secondSurname) ? null : secondSurname,
+                            SecondSurname = effectiveSecondSurname,
                             FirstName = firstName,
-                            Gender = gender,
-                            Shift = shift,
-                            HasDisability = hasDisability,
-                            DisabilityDescription = disabilityDesc,
-                            InstitutionalEmail = string.IsNullOrWhiteSpace(institutionalEmail) ? null : institutionalEmail,
-                            PersonalEmail = string.IsNullOrWhiteSpace(personalEmail) ? null : personalEmail,
-                            PhoneNumber = string.IsNullOrWhiteSpace(phone) ? null : phone,
-                            CurrentSemester = semester,
-                            CompletedCredits = credits,
+                            Gender = effectiveGender,
+                            Shift = effectiveShift,
+                            HasDisability = effectiveHasDisability,
+                            DisabilityDescription = effectiveDisabilityDesc,
+                            InstitutionalEmail = institutionalEmail,
+                            PersonalEmail = effectivePersonalEmail,
+                            PhoneNumber = effectivePhone,
+                            CurrentSemester = effectiveSemester,
+                            CompletedCredits = effectiveCredits,
                             CurriculumProgressPercentage = progress,
                             IsEnrolled = true
                         };
 
                         dbContext.Students.Add(student);
-
                     }
 
                     var created = await accounts.EnsureAsync(student, cancellationToken);
@@ -603,6 +638,8 @@ public partial class StudentImportsService(
     private static Dictionary<string, int> MapColumns(Dictionary<int, string> headerRow)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var hasSeparateSurname = headerRow.Values.Any(v =>
+            NormalizeHeader(v) is "first_surname" or "primer_apellido" or "apellido_paterno");
 
         foreach (var (colIdx, rawHeader) in headerRow)
         {
@@ -612,21 +649,19 @@ public partial class StudentImportsService(
                 "control_number" or "matricula" or "no_de_control" or "numero_de_control" or "nocontrol" => "control_number",
                 "first_surname" or "primer_apellido" or "apellido_paterno" => "first_surname",
                 "second_surname" or "segundo_apellido" or "apellido_materno" => "second_surname",
-                "first_name" or "nombres" => "first_name",
-                "nombre" or "nombre_completo" or "alumno" => headerRow.Values.Any(v => NormalizeHeader(v) is "first_surname" or "primer_apellido")
-                    ? "first_name"
-                    : "full_name",
-                "career_code" or "carrera" or "clave_carrera" => "career_code",
+                "first_name" or "nombres" or "nombre_s" => "first_name",
+                "nombre" or "nombre_completo" or "alumno" => hasSeparateSurname ? "first_name" : "full_name",
+                "career_code" or "carrera" or "clave_carrera" or "clave_de_carrera" => "career_code",
                 "curp" => "curp",
                 "gender" or "sexo" or "genero" => "gender",
                 "shift" or "turno" => "shift",
-                "current_semester" or "semestre" or "sem" => "current_semester",
-                "completed_credits" or "creditos" or "creditos_acumulados" => "completed_credits",
-                "institutional_email" or "correo_institucional" or "correo" or "email" => "institutional_email",
-                "personal_email" or "correo_personal" => "personal_email",
-                "phone_number" or "telefono" or "tel" or "celular" => "phone_number",
-                "has_disability" or "discapacidad" => "has_disability",
-                "disability_description" or "descripcion_discapacidad" => "disability_description",
+                "current_semester" or "semestre" or "sem" or "semestre_actual" => "current_semester",
+                "completed_credits" or "creditos" or "creditos_aprobados" or "creditos_acumulados" => "completed_credits",
+                "institutional_email" or "correo_institucional" or "correo" or "email" or "email_institucional" => "institutional_email",
+                "personal_email" or "correo_personal" or "email_personal" => "personal_email",
+                "phone_number" or "telefono" or "tel" or "celular" or "telefono_de_contacto" => "phone_number",
+                "has_disability" or "discapacidad" or "tiene_discapacidad" => "has_disability",
+                "disability_description" or "descripcion_discapacidad" or "descripcion_de_discapacidad" => "disability_description",
                 _ => null
             };
 
@@ -648,9 +683,11 @@ public partial class StudentImportsService(
 
         var normalized = input.Trim().ToLowerInvariant()
             .Replace("á", "a").Replace("é", "e").Replace("í", "i").Replace("ó", "o").Replace("ú", "u")
-            .Replace(".", "").Replace(" ", "_").Replace("-", "_");
+            .Replace("ü", "u").Replace("ñ", "n")
+            .Replace(".", "").Replace("*", "").Replace("(", " ").Replace(")", " ")
+            .Replace("-", " ");
 
-        return normalized;
+        return string.Join("_", normalized.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static string? GetCell(Dictionary<int, string> row, Dictionary<string, int> map, string key) =>

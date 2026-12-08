@@ -114,6 +114,50 @@ internal static class AccountImportChecks
         if(accountJson.GetProperty("username").GetString()!="qa.manual@monclova.tecnm.mx" || accountJson.TryGetProperty("temporaryPassword",out _)) throw new Exception("Manual account contract is obsolete.");
         await Expect(await head.PostAsync($"/api/students/{manualId}/account",null),HttpStatusCode.Conflict);
 
+        byte[] ExcelWithHeaders(string[] headers, params string[][] rows)
+        {
+            using var stream=new MemoryStream();stream.Write(imports.GenerateTemplateXlsx());
+            using(var zip=new ZipArchive(stream,ZipArchiveMode.Update,true))
+            {
+                zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+                XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                var values=new[]{headers}.Concat(rows);
+                var data=new XElement(ns+"sheetData",values.Select((row,index)=>new XElement(ns+"row",new XAttribute("r",index+1),row.Select((text,column)=>new XElement(ns+"c",new XAttribute("r",$"{(char)('A'+column)}{index+1}"),new XAttribute("t","inlineStr"),new XElement(ns+"is",new XElement(ns+"t",text)))))));
+                using var output=zip.CreateEntry("xl/worksheets/sheet1.xml").Open();new XDocument(new XElement(ns+"worksheet",data)).Save(output);
+            }
+            return stream.ToArray();
+        }
+        var templateResponse=await head.GetAsync("/api/student-imports/template");await Expect(templateResponse,HttpStatusCode.OK);
+        var templateBytes=await templateResponse.Content.ReadAsByteArrayAsync();
+        using(var templateZip=new ZipArchive(new MemoryStream(templateBytes),ZipArchiveMode.Read))
+        {
+            XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var sheetDoc=XDocument.Load(templateZip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var templateHeaders=sheetDoc.Descendants(ns+"row").First().Elements(ns+"c").Select(c=>string.Concat(c.Descendants(ns+"t").Select(t=>t.Value))).ToArray();
+            string[] expectedHeaders=["No. de Control","Primer Apellido","Segundo Apellido","Nombre(s)","Carrera","Correo Institucional","CURP","Sexo","Turno","Semestre","Créditos Aprobados","Teléfono","Discapacidad"];
+            if(!templateHeaders.SequenceEqual(expectedHeaders)) throw new Exception($"Unexpected template headers: {string.Join(", ",templateHeaders)}");
+        }
+        var spanishResult=await Import(ExcelWithHeaders(
+            ["No. de Control","Primer Apellido","Segundo Apellido","Nombre(s)","Carrera","Correo Institucional","CURP","Sexo","Turno","Semestre","Créditos Aprobados","Teléfono","Discapacidad"],
+            ["QAESP01","SIFUENTES","IBARRA","EDUARDO NOE","INF","qa.esp01@monclova.tecnm.mx","","M","Vespertino","8","200","8661112233","Sí"]));
+        if(spanishResult.GetProperty("importedRecords").GetInt32()!=1 || spanishResult.GetProperty("failedRecords").GetInt32()!=0) throw new Exception($"Spanish template import failed: {spanishResult}");
+        db.ChangeTracker.Clear();
+        var espStudent=await db.Students.SingleAsync(s=>s.ControlNumber=="QAESP01");
+        if(espStudent.FirstSurname!="SIFUENTES" || espStudent.SecondSurname!="IBARRA" || espStudent.FirstName!="EDUARDO NOE" || espStudent.Shift!="afternoon" || espStudent.CurrentSemester!=8 || espStudent.CompletedCredits!=200 || !espStudent.HasDisability || espStudent.DisabilityDescription!="Reportada en padrón")
+            throw new Exception("Spanish template row was not mapped accurately.");
+        espStudent.PersonalEmail="personal.keep@example.test";
+        espStudent.DisabilityDescription="Debilidad visual";
+        await db.SaveChangesAsync();
+        var reimportSpanish=await Import(ExcelWithHeaders(
+            ["No. de Control","Apellido Paterno","Nombre","Carrera","Correo Institucional"],
+            ["QAESP01","SIFUENTES","EDUARDO NOE","INF","qa.esp01@monclova.tecnm.mx"]));
+        if(reimportSpanish.GetProperty("importedRecords").GetInt32()!=1 || reimportSpanish.GetProperty("failedRecords").GetInt32()!=0) throw new Exception($"Simplified reimport failed: {reimportSpanish}");
+        db.ChangeTracker.Clear();
+        var preservedEsp=await db.Students.AsNoTracking().SingleAsync(s=>s.ControlNumber=="QAESP01");
+        if(preservedEsp.Shift!="afternoon" || preservedEsp.CurrentSemester!=8 || preservedEsp.CompletedCredits!=200 || !preservedEsp.HasDisability || preservedEsp.DisabilityDescription!="Debilidad visual" || preservedEsp.PersonalEmail!="personal.keep@example.test" || preservedEsp.SecondSurname!="IBARRA" || preservedEsp.FirstName!="EDUARDO NOE")
+            throw new Exception("Simplified reimport overwrote preserved optional fields.");
+        await Expect(await PostImport(head,ExcelWithHeaders(["No. de Control","Primer Apellido","Nombre(s)","Carrera"],["QANOMAIL","Prueba","SinCorreo","INF"])),HttpStatusCode.UnprocessableEntity);
+
         var connection=Environment.GetEnvironmentVariable("DOCUMENT_TEST_CONNECTION")!;
         await using(var failing=new TecNMDbContext(new DbContextOptionsBuilder<TecNMDbContext>().UseNpgsql(connection).AddInterceptors(new FailAccountSave()).Options))
         {

@@ -56,7 +56,7 @@
 - **Contenedor:** `UiBasePage` con breadcrumb hacia `/students`.
 - **Paso 1: Descarga de Plantilla Oficial:**
   - Tarjeta `UiCard` explicativa que incluye botón para descargar plantilla oficial `.xlsx` vía `GET /api/student-imports/template`.
-  - Instrucciones claras sobre nombres de columnas exactos (`control_number, curp, first_surname, first_name, career_code, current_semester, completed_credits, shift, institutional_email, personal_email, phone_number`).
+  - Instrucciones claras sobre columnas en español (`No. de Control`, `Primer Apellido`, `Segundo Apellido`, `Nombre(s)`, `Carrera`, `Correo Institucional`, `CURP`, `Sexo`, `Turno`, `Semestre`, `Créditos Aprobados`, `Teléfono`, `Discapacidad`), destacando las obligatorias y que las opcionales pueden quedar en blanco.
 - **Paso 2: Carga de Archivo:**
   - Zona de soltar archivo (Drag & Drop) que valida extensión `.xlsx` y tamaño `<= 10 MB`.
   - Selector de Periodo Académico de destino (`/api/academic-periods/options`).

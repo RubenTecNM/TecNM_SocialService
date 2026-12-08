@@ -1551,6 +1551,9 @@ watchValidation(isStudentModalOpen, () => {
         <p class="import-intro-text">
           Carga el archivo Excel con los alumnos que están en condiciones de realizar su Servicio Social o Prácticas Profesionales en el periodo seleccionado.
         </p>
+        <p class="import-intro-text">
+          Columnas obligatorias: <strong>No. de Control</strong>, <strong>Primer Apellido</strong>, <strong>Nombre(s)</strong>, <strong>Carrera</strong> y <strong>Correo Institucional</strong>. El resto de las columnas son opcionales y pueden quedar en blanco.
+        </p>
 
         <UiAlert v-if="importErrorMessage && !importValidation.hasErrors.value" tone="danger">
           {{ importErrorMessage }}
@@ -1591,7 +1594,7 @@ watchValidation(isStudentModalOpen, () => {
             <li>Filas con error: <strong>{{ importResult.failedRecords }}</strong></li>
           </ul>
           <div v-if="importResult.rowErrors?.length" class="import-errors-list">
-            <div v-for="(err, idx) in importResult.rowErrors.slice(0, 5)" :key="idx">
+            <div v-for="(err, idx) in importResult.rowErrors" :key="idx">
               Fila {{ err.row }} ({{ err.controlNumber || 'S/N' }}): {{ err.message }}
             </div>
           </div>
@@ -2365,6 +2368,8 @@ select.modern-select:focus {
 
 .import-errors-list {
   margin-top: 0.5rem;
+  max-height: 11rem;
+  overflow-y: auto;
   font-size: 0.78rem;
   color: var(--color-danger-text);
 }
