@@ -16,6 +16,8 @@ export interface StudentListItem {
   hasUserAccount: boolean | null
   accountUsername: string | null
   accountStatus: 'missing' | 'active' | 'inactive' | 'inconsistent' | null
+  isSocialServiceEligible?: boolean
+  registrationSource?: 'excel_import' | 'staff_manual' | 'login_control'
 }
 
 export interface StudentDetail {
@@ -51,6 +53,8 @@ export interface StudentDetail {
   imssRejectionReason: string | null
   imssValidatedAt: string | null
   imssValidatedByName: string | null
+  isSocialServiceEligible: boolean
+  registrationSource: 'excel_import' | 'staff_manual' | 'login_control'
   createdAt: string
   updatedAt: string
 }
@@ -97,6 +101,7 @@ export interface StudentRequest {
   currentSemester: number
   completedCredits: number
   isEnrolled: boolean
+  isSocialServiceEligible?: boolean
 }
 
 export type CreateStudentRequest = StudentRequest

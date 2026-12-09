@@ -36,6 +36,8 @@ public sealed class StudentConfiguration : AuditableEntityConfiguration<Student>
             .HasDefaultValue(0.00m)
             .IsRequired();
         builder.Property(s => s.IsEnrolled).HasColumnName("is_enrolled").HasDefaultValue(true).IsRequired();
+        builder.Property(s => s.IsSocialServiceEligible).HasColumnName("is_social_service_eligible").HasDefaultValue(false).IsRequired();
+        builder.Property(s => s.RegistrationSource).HasColumnName("registration_source").HasMaxLength(32).HasDefaultValue("staff_manual").IsRequired();
         builder.Property(s => s.HasValidImss).HasColumnName("has_valid_imss").HasDefaultValue(false).IsRequired();
         builder.Property(s => s.ImssValidityFileUrl).HasColumnName("imss_validity_file_url");
         builder.Property(s => s.ImssValidatedAt).HasColumnName("imss_validated_at");
@@ -86,6 +88,8 @@ public sealed class StudentConfiguration : AuditableEntityConfiguration<Student>
         builder.HasIndex(s => s.ImportBatchId).HasDatabaseName("idx_students__import_batch_id");
         builder.HasIndex(s => s.Shift).HasDatabaseName("idx_students__shift");
         builder.HasIndex(s => s.HasDisability).HasDatabaseName("idx_students__has_disability");
+        builder.HasIndex(s => s.IsSocialServiceEligible).HasDatabaseName("idx_students__is_social_service_eligible");
+        builder.HasIndex(s => s.RegistrationSource).HasDatabaseName("idx_students__registration_source");
     }
 
     protected override string GetTableName() => "students";

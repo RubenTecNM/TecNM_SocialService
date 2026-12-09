@@ -522,6 +522,8 @@ public partial class StudentImportsService(
                         student.HasDisability = effectiveHasDisability;
                         student.DisabilityDescription = effectiveDisabilityDesc;
                         student.IsEnrolled = true;
+                        student.IsSocialServiceEligible = true;
+                        student.SocialServiceEligiblePeriodId ??= periodId;
                     }
                     else
                     {
@@ -545,7 +547,9 @@ public partial class StudentImportsService(
                             CurrentSemester = effectiveSemester,
                             CompletedCredits = effectiveCredits,
                             CurriculumProgressPercentage = progress,
-                            IsEnrolled = true
+                            IsEnrolled = true,
+                            IsSocialServiceEligible = true,
+                            RegistrationSource = "excel_import"
                         };
 
                         dbContext.Students.Add(student);

@@ -17,6 +17,8 @@ public sealed record StudentListItem(
     public string? AccountStatus { get; init; } = "missing";
     public bool CanReadProfile {get;init;} = true;
     public SocialServiceFollowUpDto? SocialServiceFollowUp {get;init;}
+    public bool IsSocialServiceEligible { get; init; }
+    public string RegistrationSource { get; init; } = "staff_manual";
 }
 
 public sealed record StudentDetail(
@@ -55,6 +57,8 @@ public sealed record StudentDetail(
     public long? ImssDocumentId { get; init; }
     public DateOnly? ImssDocumentDate { get; init; }
     public string? ImssRejectionReason { get; init; }
+    public bool IsSocialServiceEligible { get; init; }
+    public string RegistrationSource { get; init; } = "staff_manual";
 }
 
 public sealed record StudentRequest(
@@ -74,7 +78,8 @@ public sealed record StudentRequest(
     int CurrentSemester = 7,
     int CompletedCredits = 156,
     bool IsEnrolled = true,
-    long? SocialServiceEligiblePeriodId = null);
+    long? SocialServiceEligiblePeriodId = null,
+    bool? IsSocialServiceEligible = null);
 
 public sealed record StudentContactRequest(
     string? PersonalEmail,

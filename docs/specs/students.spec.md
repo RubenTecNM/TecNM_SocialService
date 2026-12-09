@@ -30,6 +30,8 @@ interface StudentListItem {
   hasUserAccount: boolean;
   accountUsername: string | null;
   accountStatus: "missing" | "active" | "inactive" | "inconsistent";
+  isSocialServiceEligible: boolean;
+  registrationSource: "excel_import" | "staff_manual" | "login_control";
 }
 
 interface StudentDetail {
@@ -58,6 +60,8 @@ interface StudentDetail {
   hasImssFile: boolean;
   imssValidatedAt: string | null;
   imssValidatedByName: string | null;
+  isSocialServiceEligible: boolean;
+  registrationSource: "excel_import" | "staff_manual" | "login_control";
   createdAt: string;
   updatedAt: string;
 }
@@ -79,6 +83,7 @@ interface StudentRequest {
   currentSemester: number;
   completedCredits: number;
   isEnrolled: boolean;
+  isSocialServiceEligible?: boolean;
 }
 
 interface StudentContactRequest {   // autoservicio del estudiante (y pre-paso de solicitud PP/SS)
@@ -152,11 +157,15 @@ El padrón de estudiantes se alimenta cargando el Excel de alumnos que ya pueden
 | Trámite | Regla | `code` si falla |
 | --- | --- | --- |
 | SS | `isEnrolled = true` | `eligibility.not_enrolled` |
+| SS | `isSocialServiceEligible = true` (habilitado por Vinculación) | `eligibility.social_service_not_authorized` |
 | SS | Sin SS en estado no terminal ni `released` | `eligibility.social_service_exists` |
 | PP | `isEnrolled = true` | `eligibility.not_enrolled` |
+| PP | `currentSemester >= 4` | `eligibility.internship_min_semester` |
 | PP | Sin PP en estado no terminal ni `released` | `eligibility.internship_exists` |
 
-- Si en el Excel o en el alta manual no se indican `completedCredits` (o se envía `0`), el backend asigna por defecto `156` créditos (`60.00%` de avance reticular) cuando el alumno proviene del listado de candidatos a Servicio Social, sin bloquear la apertura del trámite por falta de conteo exacto de kárdex.
+- Si un alumno proviene de `TecNM_LoginControl` (`registrationSource = "login_control"`) o es dado de alta por `internship_coordinator`, se registra con `isSocialServiceEligible = false`, `socialServiceEligiblePeriodId = null` y `completedCredits = 0`. Al importarlo posteriormente en el Excel de Servicio Social (`POST /api/student-imports`), el upsert por matrícula promueve `isSocialServiceEligible = true`, asigna `socialServiceEligiblePeriodId` (si era `null`) y conserva su cuenta, IMSS e historial de Prácticas Profesionales.
+- Si ya existe una cuenta `users` con el mismo correo institucional cuyo único rol es `default` (sin `students` ligado), `StudentAccountsService` la reutiliza y promueve a `student` conservando `external_id`.
+- Si en el Excel o en el alta manual con `isSocialServiceEligible = true` no se indican `completedCredits` (o se envía `0`), el backend asigna por defecto `156` créditos (`60.00%` de avance reticular) cuando el alumno proviene del listado de candidatos a Servicio Social, sin bloquear la apertura del trámite por falta de conteo exacto de kárdex.
 - La **Constancia de Vigencia de Derechos del IMSS** se sube directamente dentro del asistente de apertura de Servicio Social o de solicitud de Carta de Presentación de Prácticas Profesionales (`PUT /api/students/me/imss`).
 
 ## Importación masiva — `/api/student-imports`

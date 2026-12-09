@@ -16,9 +16,12 @@ public sealed record JwtSettings(
 
 public sealed class AuthService(
     TecNMDbContext dbContext,
-    JwtSettings jwtSettings)
+    JwtSettings jwtSettings,
+    ILoginControlClient? loginControlClient = null,
+    LoginControlOptions? loginControlOptions = null)
 {
     public const long DefaultRoleId = 1;
+    public const int MinInternshipSemester = 4;
 
     public async Task<SsoSignInResult> SignInFromLoginControlAsync(
         LoginControlUser identity,
@@ -151,8 +154,317 @@ public sealed class AuthService(
             }
         }
 
+        if (roles.Length == 1 && roles[0] == "default" && user.ExternalId.HasValue && loginControlClient is not null)
+        {
+            var sync = await TryProvisionStudentFromLoginControlAsync(user, cancellationToken);
+            if (sync.Activated)
+            {
+                roles = ["student"];
+            }
+        }
+        else if (roles.Contains("student") && user.ExternalId.HasValue && loginControlClient is not null)
+        {
+            await TrySyncLoginControlStudentSemesterAsync(user, cancellationToken);
+        }
+
         return new(CreateSession(user, roles, identity.Id, centralSession), null);
     }
+
+    public async Task<OnboardingStatusResponse> GetOnboardingStatusAsync(long userId, CancellationToken cancellationToken)
+    {
+        var portalUrl = loginControlOptions?.IsConfigured == true ? loginControlOptions.PortalUrl : null;
+        var user = await dbContext.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl);
+        }
+
+        var activeRoles = user.UserRoles
+            .Where(ur => ur.DeletedAt == null && ur.Role != null && ur.Role.DeletedAt == null)
+            .Select(ur => ur.Role!.Name)
+            .Distinct()
+            .ToArray();
+
+        if (activeRoles.Any(r => r != "default") || !user.ExternalId.HasValue || loginControlClient is null)
+        {
+            return new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl);
+        }
+
+        var evaluation = await EvaluateLoginControlStudentAsync(user, cancellationToken);
+        return evaluation.Status;
+    }
+
+    public async Task<SyncStudentAccessResponse> SyncStudentAccessAsync(long userId, CancellationToken cancellationToken)
+    {
+        var portalUrl = loginControlOptions?.IsConfigured == true ? loginControlOptions.PortalUrl : null;
+        var user = await dbContext.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null || !user.IsActive)
+        {
+            return new(false, new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl), null);
+        }
+
+        var activeRoles = user.UserRoles
+            .Where(ur => ur.DeletedAt == null && ur.Role != null && ur.Role.DeletedAt == null)
+            .Select(ur => ur.Role!.Name)
+            .Distinct()
+            .ToArray();
+
+        if (activeRoles.Any(r => r != "default"))
+        {
+            return new(
+                activeRoles.Contains("student"),
+                new("ready_to_activate", null, null, null, MinInternshipSemester, portalUrl),
+                new UserResponse(user.Id, user.Username, user.Email, user.FullName, activeRoles));
+        }
+
+        var result = await TryProvisionStudentFromLoginControlAsync(user, cancellationToken);
+        if (!result.Activated)
+        {
+            return new(false, result.Status, null);
+        }
+
+        return new(
+            true,
+            result.Status,
+            new UserResponse(user.Id, user.Username, user.Email, user.FullName, ["student"]));
+    }
+
+    private sealed record StudentProvisionEvaluation(
+        OnboardingStatusResponse Status,
+        LoginControlStudentInfo? StudentInfo,
+        Career? MatchedCareer,
+        Student? ExistingUnlinkedStudent);
+
+    private async Task<StudentProvisionEvaluation> EvaluateLoginControlStudentAsync(User user, CancellationToken cancellationToken)
+    {
+        var portalUrl = loginControlOptions?.IsConfigured == true ? loginControlOptions.PortalUrl : null;
+        if (!user.ExternalId.HasValue || loginControlClient is null || loginControlOptions?.IsConfigured != true)
+        {
+            return new(new("login_control_unavailable", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+        }
+
+        var query = await loginControlClient.GetUserByIdAsync(user.ExternalId.Value, cancellationToken);
+        if (!query.Success || query.User is null)
+        {
+            return new(new("login_control_unavailable", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+        }
+
+        var lcStudent = query.User.Student;
+        if (lcStudent is null || string.IsNullOrWhiteSpace(lcStudent.EnrollmentNumber))
+        {
+            return new(new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+        }
+
+        var enrollment = lcStudent.EnrollmentNumber.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(lcStudent.Career) || !lcStudent.Semester.HasValue)
+        {
+            return new(
+                new("student_profile_incomplete", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                lcStudent,
+                null,
+                null);
+        }
+
+        if (lcStudent.Semester.Value < MinInternshipSemester)
+        {
+            return new(
+                new("student_semester_below_minimum", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                lcStudent,
+                null,
+                null);
+        }
+
+        var careers = await dbContext.Careers
+            .AsNoTracking()
+            .Where(c => c.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var matchedCareer = MatchCareerFromLoginControl(careers, lcStudent.Career);
+        if (matchedCareer is null)
+        {
+            return new(
+                new("student_career_unmapped", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                lcStudent,
+                null,
+                null);
+        }
+
+        var existingByControl = await dbContext.Students
+            .SingleOrDefaultAsync(s => s.ControlNumber.ToUpper() == enrollment, cancellationToken);
+
+        if (existingByControl is not null)
+        {
+            if (existingByControl.UserId.HasValue && existingByControl.UserId.Value != user.Id)
+            {
+                return new(
+                    new("student_enrollment_conflict", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                    lcStudent,
+                    matchedCareer,
+                    null);
+            }
+
+            return new(
+                new("ready_to_activate", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                lcStudent,
+                matchedCareer,
+                existingByControl);
+        }
+
+        return new(
+            new("ready_to_activate", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+            lcStudent,
+            matchedCareer,
+            null);
+    }
+
+    private async Task<(bool Activated, OnboardingStatusResponse Status)> TryProvisionStudentFromLoginControlAsync(
+        User user,
+        CancellationToken cancellationToken)
+    {
+        var evaluation = await EvaluateLoginControlStudentAsync(user, cancellationToken);
+        if (evaluation.Status.Status != "ready_to_activate"
+            || evaluation.StudentInfo is null
+            || evaluation.MatchedCareer is null)
+        {
+            return (false, evaluation.Status);
+        }
+
+        var studentRole = await dbContext.Roles
+            .SingleOrDefaultAsync(r => r.Name == "student" && r.DeletedAt == null, cancellationToken);
+        if (studentRole is null)
+        {
+            return (false, evaluation.Status);
+        }
+
+        var enrollment = evaluation.StudentInfo.EnrollmentNumber.Trim().ToUpperInvariant();
+        var semester = Math.Clamp(evaluation.StudentInfo.Semester!.Value, 1, 15);
+        var email = (user.MicrosoftEmail ?? user.GoogleEmail ?? user.Email).Trim().ToLowerInvariant();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        if (evaluation.ExistingUnlinkedStudent is not null)
+        {
+            var existing = evaluation.ExistingUnlinkedStudent;
+            existing.UserId = user.Id;
+            if (string.IsNullOrWhiteSpace(existing.InstitutionalEmail))
+            {
+                existing.InstitutionalEmail = email;
+            }
+            if (!existing.IsSocialServiceEligible)
+            {
+                existing.CurrentSemester = semester;
+            }
+        }
+        else
+        {
+            var student = new Student
+            {
+                UserId = user.Id,
+                CareerId = evaluation.MatchedCareer.Id,
+                ControlNumber = enrollment,
+                FirstName = user.FirstName,
+                FirstSurname = user.FirstSurname,
+                SecondSurname = user.SecondSurname,
+                Shift = "morning",
+                HasDisability = false,
+                InstitutionalEmail = email,
+                CurrentSemester = semester,
+                CompletedCredits = 0,
+                CurriculumProgressPercentage = 0.00m,
+                IsEnrolled = true,
+                IsSocialServiceEligible = false,
+                SocialServiceEligiblePeriodId = null,
+                RegistrationSource = "login_control"
+            };
+            dbContext.Students.Add(student);
+        }
+
+        var existingRoles = await dbContext.UserRoles
+            .Where(ur => ur.UserId == user.Id && ur.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+
+        var hasStudentRole = false;
+        foreach (var ur in existingRoles)
+        {
+            if (ur.RoleId == studentRole.Id)
+            {
+                hasStudentRole = true;
+            }
+            else if (ur.RoleId == DefaultRoleId)
+            {
+                dbContext.UserRoles.Remove(ur);
+            }
+        }
+
+        if (!hasStudentRole)
+        {
+            dbContext.UserRoles.Add(new UserRole
+            {
+                UserId = user.Id,
+                RoleId = studentRole.Id
+            });
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return (true, evaluation.Status);
+    }
+
+    private async Task TrySyncLoginControlStudentSemesterAsync(User user, CancellationToken cancellationToken)
+    {
+        if (!user.ExternalId.HasValue || loginControlClient is null || loginControlOptions?.IsConfigured != true)
+        {
+            return;
+        }
+
+        var student = await dbContext.Students
+            .SingleOrDefaultAsync(s => s.UserId == user.Id, cancellationToken);
+        if (student is null || student.IsSocialServiceEligible || student.RegistrationSource != "login_control")
+        {
+            return;
+        }
+
+        var query = await loginControlClient.GetUserByIdAsync(user.ExternalId.Value, cancellationToken);
+        var lcSemester = query.Success ? query.User?.Student?.Semester : null;
+        if (lcSemester is >= 1 and <= 15 && lcSemester.Value != student.CurrentSemester)
+        {
+            student.CurrentSemester = lcSemester.Value;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static Career? MatchCareerFromLoginControl(IReadOnlyList<Career> careers, string rawCareer)
+    {
+        var clean = NormalizeCareerText(rawCareer);
+        var exactName = careers.FirstOrDefault(c => NormalizeCareerText(c.Name) == clean);
+        if (exactName is not null) return exactName;
+
+        if (clean.Contains("INFORMATICA")) return careers.FirstOrDefault(c => c.Code == "INF");
+        if (clean.Contains("INDUSTRIAL")) return careers.FirstOrDefault(c => c.Code == "IND");
+        if (clean.Contains("ELECTRONICA")) return careers.FirstOrDefault(c => c.Code == "ELE");
+        if (clean.Contains("GESTION")) return careers.FirstOrDefault(c => c.Code == "GE");
+        if (clean.Contains("ENERGIA") || clean.Contains("SUSTENTABLE") || clean.Contains("RENOVABLE"))
+            return careers.FirstOrDefault(c => c.Code == "ER");
+        if (clean.Contains("MECANICA") || clean.Contains("ELECTROMECANICA"))
+            return careers.FirstOrDefault(c => c.Code == "MEC");
+
+        return careers.FirstOrDefault(c => NormalizeCareerText(c.Name).Contains(clean));
+    }
+
+    private static string NormalizeCareerText(string value) =>
+        value.Trim().ToUpperInvariant()
+            .Replace("Á", "A").Replace("É", "E").Replace("Í", "I").Replace("Ó", "O").Replace("Ú", "U")
+            .Replace("Ü", "U").Replace("Ñ", "N");
 
     public UserResponse? GetCurrentUser(ClaimsPrincipal principal)
     {

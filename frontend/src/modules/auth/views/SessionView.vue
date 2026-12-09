@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { socialDocumentLabel } from '../../../shared/utils/socialServiceDocuments'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { canReadProcess, hasRole } from '../../../shared/composables/useSession'
+import { canReadProcess, hasRole, loadSession } from '../../../shared/composables/useSession'
 import { useRealtimeRefresh } from '../../../shared/composables/useRealtime'
 import { useRouter } from 'vue-router'
 import { getRoleDisplayLabel } from '../../../app/layouts/mainLayout.config'
@@ -20,13 +20,18 @@ import type {
 } from '../../social-service/types/socialService'
 import { getMyEligibility, getMyStudentProfile } from '../../students/api/studentsApi'
 import type { StudentDetail, StudentEligibility } from '../../students/types/students'
-import { me } from '../api/authApi'
-import type { UserResponse } from '../types/auth'
+import { getOnboardingStatus, me, syncStudentAccess } from '../api/authApi'
+import type { OnboardingStatusResponse, UserResponse } from '../types/auth'
 
 const router = useRouter()
 const user = ref<UserResponse | null>(null)
 const isLoading = ref(true)
 const errorMessage = ref('')
+
+// Datos para vista de Acceso Básico (Rol 'default')
+const onboardingStatus = ref<OnboardingStatusResponse | null>(null)
+const isSyncingStudentAccess = ref(false)
+const syncFeedback = ref('')
 
 // Datos para vista de Estudiante
 const studentProfile = ref<StudentDetail | null>(null)
@@ -286,6 +291,8 @@ async function loadData(): Promise<void> {
       recentSS.value = ssRes.items ?? []
       recentPP.value = ppRes.items ?? []
       animateStaffKpis()
+    } else if (isDefaultOnly.value) {
+      onboardingStatus.value = await getOnboardingStatus().catch(() => null)
     }
   } catch (err: any) {
     errorMessage.value = err?.response?.data?.message || 'No se pudo cargar la información del panel.'
@@ -297,6 +304,28 @@ async function loadData(): Promise<void> {
 onMounted(() => {
   void loadData()
 })
+
+async function handleSyncStudentAccess(): Promise<void> {
+  if (isSyncingStudentAccess.value) return
+  isSyncingStudentAccess.value = true
+  syncFeedback.value = ''
+  try {
+    const res = await syncStudentAccess()
+    onboardingStatus.value = res.onboarding
+    if (res.activated) {
+      await loadSession()
+      await loadData()
+    } else if (res.onboarding.status === 'student_profile_incomplete') {
+      syncFeedback.value = 'Aún faltan tu carrera o semestre en TecNM LoginControl.'
+    } else if (res.onboarding.status === 'student_semester_below_minimum') {
+      syncFeedback.value = `Tu semestre registrado (${res.onboarding.semester}°) es menor al mínimo requerido (${res.onboarding.minInternshipSemester}° semestre) para Prácticas Profesionales.`
+    }
+  } catch {
+    syncFeedback.value = 'No se pudo verificar tu perfil en este momento. Intenta nuevamente.'
+  } finally {
+    isSyncingStudentAccess.value = false
+  }
+}
 
 useRealtimeRefresh(
   () => true,
@@ -415,7 +444,82 @@ useRealtimeRefresh(
     <!-- VISTA 0: ACCESO BÁSICO (Rol 1 'default')                             -->
     <!-- ==================================================================== -->
     <div v-else-if="isDefaultOnly" class="default-role-wrap">
-      <UiCard title="Cuenta institucional registrada (Acceso básico)">
+      <UiCard
+        v-if="onboardingStatus?.status === 'student_profile_incomplete'"
+        title="Completa tu perfil escolar en TecNM LoginControl"
+      >
+        <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
+          Identificamos tu cuenta de estudiante (matrícula <strong>{{ onboardingStatus.enrollmentNumber }}</strong>), pero aún tienes pendientes tu <strong>carrera</strong> o <strong>semestre</strong> en <strong>TecNM LoginControl</strong>.
+        </p>
+        <UiAlert tone="warning" style="margin-bottom: 0.75rem;">
+          Completa tu carrera y semestre en tu perfil de TecNM LoginControl para habilitar automáticamente tu acceso a Prácticas Profesionales (a partir de 4° semestre).
+        </UiAlert>
+        <UiAlert v-if="syncFeedback" tone="info" style="margin-bottom: 0.75rem;">
+          {{ syncFeedback }}
+        </UiAlert>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+          <a
+            v-if="onboardingStatus.loginControlPortalUrl"
+            :href="onboardingStatus.loginControlPortalUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="text-decoration: none;"
+          >
+            <UiButton variant="primary" size="sm">Ir a TecNM LoginControl</UiButton>
+          </a>
+          <UiButton
+            variant="secondary"
+            size="sm"
+            :disabled="isSyncingStudentAccess"
+            @click="handleSyncStudentAccess"
+          >
+            {{ isSyncingStudentAccess ? 'Verificando...' : 'Ya completé mis datos, verificar acceso' }}
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <UiCard
+        v-else-if="onboardingStatus?.status === 'student_semester_below_minimum'"
+        title="Acceso estudiantil disponible a partir de 4° semestre"
+      >
+        <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
+          Tu cuenta institucional fue verificada correctamente desde <strong>TecNM LoginControl</strong>.
+        </p>
+        <p style="margin: 0 0 0.75rem;">
+          <strong>Matrícula:</strong> <code>{{ onboardingStatus.enrollmentNumber }}</code>
+          <span v-if="onboardingStatus.career"> · <strong>Carrera:</strong> {{ onboardingStatus.career }}</span>
+          <span v-if="onboardingStatus.semester"> · <strong>Semestre actual:</strong> {{ onboardingStatus.semester }}°</span>
+        </p>
+        <UiAlert tone="info" style="margin-bottom: 0.75rem;">
+          Las <strong>Prácticas Profesionales</strong> están disponibles a partir de <strong>{{ onboardingStatus.minInternshipSemester }}° semestre</strong>, y el <strong>Servicio Social</strong> se habilita cuando Vinculación te registra en el padrón oficial de candidatos.
+        </UiAlert>
+        <UiButton
+          variant="secondary"
+          size="sm"
+          :disabled="isSyncingStudentAccess"
+          @click="handleSyncStudentAccess"
+        >
+          {{ isSyncingStudentAccess ? 'Verificando...' : 'Verificar nuevamente' }}
+        </UiButton>
+      </UiCard>
+
+      <UiCard
+        v-else-if="onboardingStatus?.status === 'student_career_unmapped' || onboardingStatus?.status === 'student_enrollment_conflict'"
+        title="Requiere validación de Vinculación"
+      >
+        <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
+          Tu cuenta institucional (<strong>{{ user?.email }}</strong>) requiere revisión manual en la División de Gestión Tecnológica y Vinculación para vincular tu matrícula <code>{{ onboardingStatus.enrollmentNumber }}</code>.
+        </p>
+        <UiAlert tone="warning">
+          {{
+            onboardingStatus.status === 'student_enrollment_conflict'
+              ? 'Esta matrícula ya se encuentra vinculada a otra cuenta en el sistema. Acude a Vinculación para conciliar tu expediente.'
+              : 'Tu carrera registrada en LoginControl no coincide con el catálogo activo de SSPP. Acude a Vinculación para registrar tu expediente.'
+          }}
+        </UiAlert>
+      </UiCard>
+
+      <UiCard v-else title="Cuenta institucional registrada (Acceso básico)">
         <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
           Tu identidad institucional fue verificada correctamente desde <strong>TecNM LoginControl</strong>, pero aún no cuentas con un perfil operativo asignado en Servicio Social y Prácticas Profesionales.
         </p>
@@ -546,6 +650,13 @@ useRealtimeRefresh(
             </div>
           </div>
 
+          <div v-else-if="studentProfile && !studentProfile.isSocialServiceEligible" class="tramite-card-body">
+            <UiBadge tone="info">Pendiente de padrón oficial de Vinculación</UiBadge>
+            <p class="empty-text" style="margin-top: 0.5rem;">
+              Tu cuenta está habilitada para gestionar <strong>Prácticas Profesionales</strong>. El trámite de <strong>Servicio Social</strong> se desbloqueará automáticamente cuando la División de Vinculación te incluya en el padrón oficial de candidatos aptos.
+            </p>
+          </div>
+
           <div v-else class="tramite-card-body">
             <p class="empty-text">
               Aún no has iniciado tu trámite de Servicio Social. Llena tus datos del
@@ -626,6 +737,15 @@ useRealtimeRefresh(
               enviará su oficio de aceptación membretado a
               <code>arturo.martinez@monclova.tecnm.mx</code>.
             </p>
+            <div v-if="studentEligibility?.internship">
+              <UiBadge :tone="studentEligibility.internship.eligible ? 'success' : 'warning'">
+                {{
+                  studentEligibility.internship.eligible
+                    ? 'Cumples requisitos para solicitar Prácticas'
+                    : studentEligibility.internship.reasons[0]?.message || 'Revisa requisitos pendientes'
+                }}
+              </UiBadge>
+            </div>
             <div class="card-footer-actions">
               <UiButton variant="primary" size="sm" @click="router.push('/internships/my')">
                 Solicitar Carta de Presentación de Prácticas

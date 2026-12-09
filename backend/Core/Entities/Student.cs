@@ -24,6 +24,8 @@ public sealed class Student : AuditableEntity
     public int CompletedCredits { get; set; }
     public decimal CurriculumProgressPercentage { get; set; }
     public bool IsEnrolled { get; set; } = true;
+    public bool IsSocialServiceEligible { get; set; }
+    public string RegistrationSource { get; set; } = "staff_manual";
     public bool HasValidImss { get; set; }
     public string? ImssValidityFileUrl { get; set; }
     public DateTimeOffset? ImssValidatedAt { get; set; }

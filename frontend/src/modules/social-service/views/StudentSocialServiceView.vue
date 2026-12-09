@@ -421,6 +421,21 @@ watchValidation(isEditApplicationModalOpen, () => editApplicationValidation.rese
     <div v-if="isLoading" style="padding: 2rem; text-align: center;">Cargando trámite...</div>
 
     <!-- ==================================================================== -->
+    <!-- CASO 0: ALUMNO SIN HABILITACIÓN EN PADRÓN OFICIAL DE SERVICIO SOCIAL -->
+    <!-- ==================================================================== -->
+    <div v-else-if="!service && studentProfile && !studentProfile.isSocialServiceEligible" style="display: flex; flex-direction: column; gap: 1.5rem;">
+      <UiCard title="Servicio Social aún no habilitado">
+        <UiBadge tone="info" style="margin-bottom: 0.75rem;">Pendiente de padrón oficial de Vinculación</UiBadge>
+        <p class="intro-copy" style="margin-bottom: 0.75rem;">
+          Tu cuenta institucional te permite gestionar <strong>Prácticas Profesionales</strong>, pero todavía no apareces en el padrón oficial de candidatos aptos para <strong>Servicio Social</strong> cargado por la División de Gestión Tecnológica y Vinculación.
+        </p>
+        <UiAlert tone="info">
+          Cuando cumplas los requisitos y Vinculación te registre en el padrón de Servicio Social, esta sección se habilitará automáticamente en tu misma cuenta.
+        </UiAlert>
+      </UiCard>
+    </div>
+
+    <!-- ==================================================================== -->
     <!-- CASO 1: ALUMNO SIN TRÁMITE -> ASISTENTE DE APERTURA (ANEXO XVIII)    -->
     <!-- ==================================================================== -->
     <div v-else-if="!service" style="display: flex; flex-direction: column; gap: 1.5rem;">

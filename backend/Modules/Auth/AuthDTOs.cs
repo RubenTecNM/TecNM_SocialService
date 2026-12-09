@@ -15,3 +15,16 @@ public sealed record AuthSession(
 public sealed record SsoSignInResult(
     AuthSession? Session,
     string? ErrorCode);
+
+public sealed record OnboardingStatusResponse(
+    string Status,
+    string? EnrollmentNumber,
+    string? Career,
+    int? Semester,
+    int MinInternshipSemester,
+    string? LoginControlPortalUrl);
+
+public sealed record SyncStudentAccessResponse(
+    bool Activated,
+    OnboardingStatusResponse Onboarding,
+    UserResponse? User);

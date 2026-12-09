@@ -44,17 +44,26 @@ public partial class StudentsService(
         bool? hasValidImss,
         bool? hasDisability,
         string? sort,
-        CancellationToken cancellationToken = default, string? followUpStatus = null, string? followUpProgress = null)
+        CancellationToken cancellationToken = default, string? followUpStatus = null, string? followUpProgress = null, bool? isSocialServiceEligible = null)
     {
         var canFollowUp=currentUser.CanReadProcess("social_service");
         if((followUpStatus!=null||followUpProgress!=null)&&!canFollowUp) currentUser.RequireProcess("social_service");
         if(followUpStatus!=null&&!new[]{"first_notice","second_notice","third_notice","non_compliant","in_progress","released","pending_setup"}.Contains(followUpStatus)) throw new ValidationException(new Dictionary<string,string[]>{{"followUpStatus",["Estatus inválido."]}});
         if(followUpProgress!=null&&!new[]{"consistent","low_progress","pending"}.Contains(followUpProgress)) throw new ValidationException(new Dictionary<string,string[]>{{"followUpProgress",["Valoración inválida."]}});
         var fullAccessIds=currentUser.VisibleStudents(dbContext).Select(s=>s.Id);
-        var query = (canFollowUp ? dbContext.Students : currentUser.VisibleStudents(dbContext))
+        var query = (currentUser.ReadsAll()
+            ? dbContext.Students
+            : canFollowUp
+                ? dbContext.Students.Where(s => s.IsSocialServiceEligible || fullAccessIds.Contains(s.Id))
+                : currentUser.VisibleStudents(dbContext))
             .Include(s => s.User).ThenInclude(u => u!.UserRoles).ThenInclude(r => r.Role)
             .Include(s => s.Career)
             .AsNoTracking();
+
+        if (isSocialServiceEligible.HasValue && currentUser.ReadsAll())
+        {
+            query = query.Where(s => s.IsSocialServiceEligible == isSocialServiceEligible.Value);
+        }
 
         var nowUtc=clock.GetUtcNow();
         var cutoffUtc=nowUtc.AddDays(-75);
@@ -245,7 +254,12 @@ public partial class StudentsService(
                 $"Ya existe un estudiante registrado con la matrícula '{normControlNumber}'.", new Dictionary<string, string[]> { ["controlNumber"] = ["Esta matrícula ya está registrada. Verifica el número de control."] });
         }
 
-        var credits = request.CompletedCredits > 0 ? request.CompletedCredits : 156;
+        var canGrantSsEligibility = currentUser.ReadsAll() || currentUser.IsInRole("social_service_officer");
+        var isSocialServiceEligible = canGrantSsEligibility && (request.IsSocialServiceEligible ?? true);
+
+        var credits = request.CompletedCredits > 0
+            ? request.CompletedCredits
+            : (isSocialServiceEligible ? 156 : 0);
         if (credits > career.TotalCredits)
         {
             credits = career.TotalCredits;
@@ -253,7 +267,9 @@ public partial class StudentsService(
 
         var student = new Student
         {
-            SocialServiceEligiblePeriodId = await ResolveEligiblePeriodAsync(request.SocialServiceEligiblePeriodId, cancellationToken),
+            SocialServiceEligiblePeriodId = isSocialServiceEligible
+                ? await ResolveEligiblePeriodAsync(request.SocialServiceEligiblePeriodId, cancellationToken)
+                : null,
             CareerId = career.Id,
             ControlNumber = normControlNumber,
             Curp = NormalizeOptionalUpper(request.Curp),
@@ -270,7 +286,9 @@ public partial class StudentsService(
             CurrentSemester = request.CurrentSemester,
             CompletedCredits = credits,
             CurriculumProgressPercentage = CalculateProgress(credits, career.TotalCredits),
-            IsEnrolled = request.IsEnrolled
+            IsEnrolled = request.IsEnrolled,
+            IsSocialServiceEligible = isSocialServiceEligible,
+            RegistrationSource = "staff_manual"
         };
 
         dbContext.Students.Add(student);
@@ -308,7 +326,18 @@ public partial class StudentsService(
 
         var credits = request.CompletedCredits >= 0 ? request.CompletedCredits : student.CompletedCredits;
 
-        if(request.SocialServiceEligiblePeriodId.HasValue) student.SocialServiceEligiblePeriodId=await ResolveEligiblePeriodAsync(request.SocialServiceEligiblePeriodId,cancellationToken);
+        if (request.IsSocialServiceEligible.HasValue)
+        {
+            student.IsSocialServiceEligible = request.IsSocialServiceEligible.Value;
+        }
+        if (request.SocialServiceEligiblePeriodId.HasValue)
+        {
+            student.SocialServiceEligiblePeriodId = await ResolveEligiblePeriodAsync(request.SocialServiceEligiblePeriodId, cancellationToken);
+        }
+        else if (student.IsSocialServiceEligible && !student.SocialServiceEligiblePeriodId.HasValue)
+        {
+            student.SocialServiceEligiblePeriodId = await ResolveEligiblePeriodAsync(null, cancellationToken);
+        }
         student.CareerId = career.Id;
         student.ControlNumber = normControlNumber;
         student.Curp = NormalizeOptionalUpper(request.Curp);
@@ -626,6 +655,16 @@ public partial class StudentsService(
             ppReasons.Add(new EligibilityReason("eligibility.not_enrolled", "El estudiante debe encontrarse inscrito en el periodo actual."));
         }
 
+        if (!student.IsSocialServiceEligible)
+        {
+            ssReasons.Add(new EligibilityReason("eligibility.social_service_not_authorized", "Aún no cuentas con habilitación en el padrón oficial de Servicio Social cargado por Vinculación."));
+        }
+
+        if (student.CurrentSemester < TecNM.Api.Modules.Auth.AuthService.MinInternshipSemester)
+        {
+            ppReasons.Add(new EligibilityReason("eligibility.internship_min_semester", $"Para solicitar Prácticas Profesionales debes cursar al menos {TecNM.Api.Modules.Auth.AuthService.MinInternshipSemester}° semestre."));
+        }
+
         var activeOrReleasedSs = await dbContext.Database
             .SqlQueryRaw<int>(
                 """
@@ -819,7 +858,13 @@ public partial class StudentsService(
             s.Shift,
             s.IsEnrolled,
             s.HasValidImss,
-            s.UserId.HasValue) { AccountUsername = s.User?.Username, AccountStatus = StudentAccountsService.Status(s) };
+            s.UserId.HasValue)
+        {
+            AccountUsername = s.User?.Username,
+            AccountStatus = StudentAccountsService.Status(s),
+            IsSocialServiceEligible = s.IsSocialServiceEligible,
+            RegistrationSource = s.RegistrationSource
+        };
 
     private static StudentDetail ToDetail(Student s)
     {
@@ -861,7 +906,14 @@ public partial class StudentsService(
             s.ImssValidatedAt,
             validatorName,
             s.CreatedAt,
-            s.UpdatedAt) { SocialServiceEligiblePeriodId=s.SocialServiceEligiblePeriodId, AccountUsername = s.User?.Username, AccountStatus = StudentAccountsService.Status(s) };
+            s.UpdatedAt)
+        {
+            SocialServiceEligiblePeriodId = s.SocialServiceEligiblePeriodId,
+            AccountUsername = s.User?.Username,
+            AccountStatus = StudentAccountsService.Status(s),
+            IsSocialServiceEligible = s.IsSocialServiceEligible,
+            RegistrationSource = s.RegistrationSource
+        };
     }
 
     private static string? NormalizeOptional(string? value) =>

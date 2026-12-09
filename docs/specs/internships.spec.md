@@ -168,7 +168,7 @@ interface InternshipEvaluation extends InternshipEvaluationRequest {
 | `startDate`, `endDate` | Opcionales en apertura; requeridas en `acceptance` (`endDate ≥ startDate`) | `400` |
 | `requiredHours` | Entero 200–480 (default 200) | `400` |
 | `criteria[i]` | Exactamente 7 enteros 0–4 | `400` |
-| Estudiante | Inscrito y sin otro PP activo/liberado; con archivo IMSS cargado | `422 internships.student_not_eligible` |
+| Estudiante | Inscrito, `currentSemester >= 4`, sin otro PP activo/liberado y con IMSS vigente aprobado | `422 internships.student_not_eligible` |
 
 ## 4. Endpoints
 

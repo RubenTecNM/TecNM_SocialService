@@ -268,6 +268,13 @@ public sealed class SocialServiceService(
                 "El estudiante no se encuentra inscrito o en condiciones de realizar el Servicio Social.");
         }
 
+        if (!student.IsSocialServiceEligible)
+        {
+            throw new BusinessRuleException(
+                "social_services.student_not_eligible",
+                "El estudiante aún no cuenta con habilitación en el padrón oficial de Servicio Social cargado por Vinculación.");
+        }
+
         long? admissionImssId = submitForReview ? null : await imss.RequireApprovedAsync(student.Id, cancellationToken);
 
         var hasActiveOrReleased = await dbContext.SocialServices

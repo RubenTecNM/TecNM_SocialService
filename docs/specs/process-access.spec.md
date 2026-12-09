@@ -31,4 +31,4 @@ Aceptación: matriz por rol y proceso mediante HTTP real, IDOR sin efectos de al
 
 Migración y despliegue: [guía incremental](../../database/migrations/README.md).
 
-Seguimiento SS: encargado SS puede consultar candidatos sin trámite únicamente como resumen nominal (matrícula, nombre, carrera, seguimiento). Los otros campos son nulos y el perfil sigue restringido. `department_head` y encargado SS valoran; PP no recibe seguimiento SS.
+Seguimiento SS: encargado SS puede consultar candidatos sin trámite únicamente como resumen nominal (matrícula, nombre, carrera, seguimiento) y exclusivamente para alumnos habilitados para Servicio Social (`isSocialServiceEligible = true`) o con trámite SS existente. Los otros campos son nulos y el perfil sigue restringido. `department_head` y encargado SS valoran; PP no recibe seguimiento SS. Al registrar manualmente un alumno, `internship_coordinator` crea el expediente con `isSocialServiceEligible = false`.

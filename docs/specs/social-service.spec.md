@@ -148,7 +148,7 @@ interface CreateSocialServiceRequest {
 | `application.dependencyHeadName` | Requerido, 1–180 | `400` |
 | `application.dependencyHeadPosition` | Requerido, 1–150 | `400` |
 | `application.activitiesOutline` | Requerido | `400` |
-| Estudiante | Inscrito y sin otro SS activo/liberado | `422 social_services.student_not_eligible` |
+| Estudiante | Inscrito, `isSocialServiceEligible = true` y sin otro SS activo/liberado | `422 social_services.student_not_eligible` |
 
 Backend fija: `semesterEnrolled` y `application.currentSemester` = `student.currentSemester`; `requiredHours=480`; `accumulatedHours=0`. Respuesta: `201 SocialServiceDetail`.
 

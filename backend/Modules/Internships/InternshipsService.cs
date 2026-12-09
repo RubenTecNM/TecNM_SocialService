@@ -236,6 +236,13 @@ public sealed class InternshipsService(
                 "El estudiante no se encuentra inscrito o en condiciones de realizar Prácticas Profesionales.");
         }
 
+        if (request.CurrentSemester < TecNM.Api.Modules.Auth.AuthService.MinInternshipSemester)
+        {
+            throw new BusinessRuleException(
+                "internships.student_not_eligible",
+                $"Para solicitar Prácticas Profesionales el estudiante debe cursar al menos {TecNM.Api.Modules.Auth.AuthService.MinInternshipSemester}° semestre.");
+        }
+
         var admissionImssId = await imss.RequireApprovedAsync(student.Id, cancellationToken);
 
         var hasActiveOrReleased = await dbContext.Internships

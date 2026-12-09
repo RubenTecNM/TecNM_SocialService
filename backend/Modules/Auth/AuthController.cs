@@ -115,6 +115,26 @@ public sealed class AuthController(
         return user is null ? Unauthorized() : Ok(user);
     }
 
+    [Authorize(Roles = "default")]
+    [HttpGet("onboarding-status")]
+    public async Task<ActionResult<OnboardingStatusResponse>> GetOnboardingStatus(CancellationToken cancellationToken)
+    {
+        var user = authService.GetCurrentUser(User);
+        if (user is null) return Unauthorized();
+        var status = await authService.GetOnboardingStatusAsync(user.Id, cancellationToken);
+        return Ok(status);
+    }
+
+    [Authorize(Roles = "default")]
+    [HttpPost("sync-student-access")]
+    public async Task<ActionResult<SyncStudentAccessResponse>> SyncStudentAccess(CancellationToken cancellationToken)
+    {
+        var user = authService.GetCurrentUser(User);
+        if (user is null) return Unauthorized();
+        var result = await authService.SyncStudentAccessAsync(user.Id, cancellationToken);
+        return Ok(result);
+    }
+
     [AllowAnonymous]
     [HttpPost("logout")]
     public IActionResult Logout()

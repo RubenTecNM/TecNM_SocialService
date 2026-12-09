@@ -26,10 +26,11 @@ public class StudentsController(StudentsService studentsService) : ControllerBas
         [FromQuery] string? sort = null,
         [FromQuery] string? followUpStatus = null,
         [FromQuery] string? followUpProgress = null,
+        [FromQuery] bool? isSocialServiceEligible = null,
         CancellationToken cancellationToken = default)
     {
         var result = await studentsService.GetPagedAsync(
-            page, pageSize, search, careerId, shift, isEnrolled, hasValidImss, hasDisability, sort, cancellationToken, followUpStatus, followUpProgress);
+            page, pageSize, search, careerId, shift, isEnrolled, hasValidImss, hasDisability, sort, cancellationToken, followUpStatus, followUpProgress, isSocialServiceEligible);
         return Ok(result);
     }
 
