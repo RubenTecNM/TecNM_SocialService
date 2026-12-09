@@ -129,7 +129,11 @@ public sealed record CreateInternshipRequest(
     DateOnly? EndDate = null,
     string? ScheduleDescription = null,
     int? RequiredHours = null,
-    long? ActivityTypeId = null
+    long? ActivityTypeId = null,
+    string? Gender = null,
+    bool? HasDisability = null,
+    string? DisabilityDescription = null,
+    string? Curp = null
 );
 
 public sealed record ApproveInternshipRequest(

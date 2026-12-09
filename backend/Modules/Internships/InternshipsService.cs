@@ -258,10 +258,62 @@ public sealed class InternshipsService(
         var normalizedShift = await ValidateCreateOrUpdateRequestAsync(request, cancellationToken);
         var requiredHours = request.RequiredHours ?? 200;
 
+        var profileErrors = new Dictionary<string, string[]>();
+        var effectiveGender = string.IsNullOrWhiteSpace(request.Gender)
+            ? student.Gender
+            : request.Gender.Trim().ToUpperInvariant();
+
+        if (!string.IsNullOrWhiteSpace(request.Gender) && effectiveGender is not ("M" or "F"))
+        {
+            profileErrors["gender"] = ["El sexo debe ser 'M' (Masculino) o 'F' (Femenino)."];
+        }
+        else if (!IsInternshipStaff() && string.IsNullOrWhiteSpace(effectiveGender))
+        {
+            profileErrors["gender"] = ["Selecciona tu sexo para los reportes institucionales."];
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Curp))
+        {
+            var normCurp = request.Curp.Trim().ToUpperInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(normCurp, @"^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$"))
+            {
+                profileErrors["curp"] = ["La CURP no cumple con el formato oficial de 18 caracteres."];
+            }
+        }
+
+        if (request.HasDisability == true && string.IsNullOrWhiteSpace(request.DisabilityDescription))
+        {
+            profileErrors["disabilityDescription"] = ["Especifica el tipo de discapacidad."];
+        }
+        else if (!string.IsNullOrWhiteSpace(request.DisabilityDescription) && request.DisabilityDescription.Trim().Length > 150)
+        {
+            profileErrors["disabilityDescription"] = ["La descripción de discapacidad no puede exceder 150 caracteres."];
+        }
+
+        if (profileErrors.Count > 0)
+        {
+            throw new ValidationException(profileErrors);
+        }
+
         // Actualizar datos confirmados por el alumno en el formulario de apertura (Forms)
         student.CurrentSemester = request.CurrentSemester;
         student.Shift = normalizedShift;
         student.PhoneNumber = request.PhoneNumber.Trim();
+        if (!string.IsNullOrWhiteSpace(effectiveGender))
+        {
+            student.Gender = effectiveGender;
+        }
+        if (request.HasDisability.HasValue)
+        {
+            student.HasDisability = request.HasDisability.Value;
+            student.DisabilityDescription = request.HasDisability.Value
+                ? request.DisabilityDescription!.Trim()
+                : null;
+        }
+        if (request.Curp is not null)
+        {
+            student.Curp = string.IsNullOrWhiteSpace(request.Curp) ? null : request.Curp.Trim().ToUpperInvariant();
+        }
         // Institutional email is the login identity and is managed only through student administration.
 
         var targetPeriodId = request.PeriodId;

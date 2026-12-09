@@ -82,11 +82,15 @@ public sealed record StudentRequest(
     bool? IsSocialServiceEligible = null);
 
 public sealed record StudentContactRequest(
-    string? PersonalEmail,
-    string? InstitutionalEmail,
-    string? PhoneNumber,
+    string? PersonalEmail = null,
+    string? InstitutionalEmail = null,
+    string? PhoneNumber = null,
     int? CurrentSemester = null,
-    string? Shift = null);
+    string? Shift = null,
+    string? Gender = null,
+    bool? HasDisability = null,
+    string? DisabilityDescription = null,
+    string? Curp = null);
 
 public sealed record ValidateImssRequest(bool IsValid, string? RejectionReason = null, DateOnly? DocumentDate = null);
 

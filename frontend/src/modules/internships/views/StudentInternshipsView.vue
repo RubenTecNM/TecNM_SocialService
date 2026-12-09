@@ -59,10 +59,14 @@ const imssFileForRequest = ref<File | null>(null)
 // Formulario Paso 1: Reemplazo del Microsoft Forms para solicitar Carta de Presentación
 const requestForm = reactive<CreateInternshipPayload>({
   periodId: 0,
-  currentSemester: 7,
+  currentSemester: 4,
   shift: 'morning',
   phoneNumber: '',
   institutionalEmail: '',
+  gender: null,
+  hasDisability: false,
+  disabilityDescription: '',
+  curp: '',
 })
 
 // Modal Paso 2: Registrar Empresa y Oficio de Aceptación (CA)
@@ -138,6 +142,10 @@ async function loadData(): Promise<void> {
       requestForm.phoneNumber = profile.phoneNumber || ''
       requestForm.institutionalEmail =
         profile.institutionalEmail || `L${profile.controlNumber}@monclova.tecnm.mx`
+      requestForm.gender = profile.gender ?? null
+      requestForm.hasDisability = profile.hasDisability
+      requestForm.disabilityDescription = profile.disabilityDescription || ''
+      requestForm.curp = profile.curp || ''
     }
 
     await loadCatalogs()
@@ -181,7 +189,15 @@ async function handleSubmitFormsRequest(): Promise<void> {
       errorMessage.value = 'Carga tu constancia y espera la aprobación de Vinculación antes de abrir el trámite.'
       return
     }
-    const created = await requestInternship(requestForm)
+    const created = await requestInternship({
+      ...requestForm,
+      gender: requestForm.gender || null,
+      hasDisability: Boolean(requestForm.hasDisability),
+      disabilityDescription: requestForm.hasDisability
+        ? requestForm.disabilityDescription?.trim() || null
+        : null,
+      curp: requestForm.curp?.trim().toUpperCase() || null,
+    })
     internship.value = created
     successMessage.value =
       'Solicitud de Carta de Presentación enviada a Vinculación exitosamente.'
@@ -277,7 +293,22 @@ useRealtimeRefresh(
     await loadData()
   },
 )
-const requestValidation = useFormValidation(() => validateFields(requestForm,{currentSemester:{required:true,integer:true,min:1,maxNumber:15},shift:{required:true,choices:['morning','afternoon','night']},phoneNumber:{required:true,max:20},institutionalEmail:{...optionalEmail,required:true}}))
+const requestValidation = useFormValidation(() => {
+  const errors = validateFields(requestForm, {
+    currentSemester: { required: true, integer: true, min: 4, maxNumber: 15 },
+    shift: { required: true, choices: ['morning', 'afternoon', 'night'] },
+    phoneNumber: { required: true, max: 20 },
+    institutionalEmail: { ...optionalEmail, required: true },
+    disabilityDescription: { max: 150 },
+  })
+  if (!requestForm.gender) {
+    errors.gender = ['Selecciona tu sexo para los reportes institucionales.']
+  }
+  if (requestForm.hasDisability && !requestForm.disabilityDescription?.trim()) {
+    errors.disabilityDescription = ['Especifica el tipo de discapacidad.']
+  }
+  return errors
+})
 const acceptanceValidation = useFormValidation(() => dateOrder(validateFields(acceptanceForm,{companyId:{required:true,min:1},supervisorId:{required:true,min:1},scheduleDescription:{max:150}}),acceptanceForm,'startDate','endDate'))
 const evaluationValidation = useFormValidation(() => dateOrder(validateFields(evalForm,{evaluationStartDate:{required:true},evaluationEndDate:{required:true}}),evalForm,'evaluationStartDate','evaluationEndDate'))
 watchValidation(isAcceptanceModalOpen, () => acceptanceValidation.reset())
@@ -347,8 +378,8 @@ watchValidation(isEvalModalOpen, () => evaluationValidation.reset())
             </select>
           </UiField>
 
-          <UiField label="Semestre que Cursa (1-15) *" v-bind="requestValidation.field('currentSemester', 'Semestre que Cursa (1-15) *')" v-slot="{ controlAttrs }">
-            <input v-bind="controlAttrs" v-model.number="requestForm.currentSemester" type="number" min="1" max="15" />
+          <UiField label="Semestre que Cursa (4-15) *" v-bind="requestValidation.field('currentSemester', 'Semestre que Cursa (4-15) *')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model.number="requestForm.currentSemester" type="number" min="4" max="15" />
           </UiField>
 
           <UiField label="Turno *" v-bind="requestValidation.field('shift', 'Turno *')" v-slot="{ controlAttrs }">
@@ -369,6 +400,29 @@ watchValidation(isEvalModalOpen, () => evaluationValidation.reset())
               type="email"
               placeholder="L23050363@monclova.tecnm.mx"
             />
+          </UiField>
+
+          <UiField label="Sexo *" hint="Requerido para reportes SEP 911" v-bind="requestValidation.field('gender', 'Sexo *')" v-slot="{ controlAttrs }">
+            <select v-bind="controlAttrs" :value="requestForm.gender || ''" @change="requestForm.gender = (($event.target as HTMLSelectElement).value || null) as 'M' | 'F' | null">
+              <option value="">Seleccionar...</option>
+              <option value="M">Masculino (M)</option>
+              <option value="F">Femenino (F)</option>
+            </select>
+          </UiField>
+
+          <UiField label="¿Tienes alguna discapacidad? *" hint="Indicador estadístico SEP 911" v-slot="{ controlAttrs }">
+            <select v-bind="controlAttrs" :value="requestForm.hasDisability ? 'true' : 'false'" @change="requestForm.hasDisability = ($event.target as HTMLSelectElement).value === 'true'">
+              <option value="false">No</option>
+              <option value="true">Sí</option>
+            </select>
+          </UiField>
+
+          <UiField v-if="requestForm.hasDisability" label="Tipo de discapacidad *" v-bind="requestValidation.field('disabilityDescription', 'Tipo de discapacidad *')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="requestForm.disabilityDescription" type="text" maxlength="150" placeholder="Ej. Motriz, visual, auditiva..." />
+          </UiField>
+
+          <UiField label="CURP (Opcional)" v-bind="requestValidation.field('curp', 'CURP')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="requestForm.curp" type="text" maxlength="18" placeholder="18 caracteres (opcional)" />
           </UiField>
         </div>
 

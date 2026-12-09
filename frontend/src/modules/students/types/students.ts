@@ -112,6 +112,10 @@ export interface StudentContactRequest {
   phoneNumber?: string | null
   currentSemester?: number | null
   shift?: StudentShift | null
+  gender?: 'M' | 'F' | null
+  hasDisability?: boolean
+  disabilityDescription?: string | null
+  curp?: string | null
 }
 
 export interface EligibilityReason {

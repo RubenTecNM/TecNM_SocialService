@@ -112,6 +112,10 @@ export interface CreateInternshipPayload {
   endDate?: string | null
   scheduleDescription?: string | null
   requiredHours?: number | null
+  gender?: 'M' | 'F' | null
+  hasDisability?: boolean
+  disabilityDescription?: string | null
+  curp?: string | null
 }
 
 export interface RegisterInternshipAcceptanceRequest {

@@ -112,6 +112,10 @@ interface CreateInternshipRequest {
   shift: StudentShift;                // "morning" | "night" (o "afternoon")
   phoneNumber: string;                // teléfono de contacto requerido
   institutionalEmail: string;         // correo institucional requerido
+  gender?: "M" | "F" | null;          // requerido para reporte 911 si aún no existe en perfil
+  hasDisability?: boolean;            // indicador 911 (default false)
+  disabilityDescription?: string | null; // requerido si hasDisability = true
+  curp?: string | null;               // opcional (18 caracteres si se captura)
   // Datos de empresa opcionales al pedir CP (se pueden llenar aquí o al registrar CA):
   companyId?: number | null;
   supervisorId?: number | null;

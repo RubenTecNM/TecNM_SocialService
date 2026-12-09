@@ -31,15 +31,21 @@ const selectedImssFile = ref<File | null>(null)
 const contactForm = reactive<{
   phoneNumber: string
   institutionalEmail: string
-  personalEmail: string
   currentSemester: number
   shift: StudentShift
+  gender: '' | 'M' | 'F'
+  hasDisability: boolean
+  disabilityDescription: string
+  curp: string
 }>({
   phoneNumber: '',
   institutionalEmail: '',
-  personalEmail: '',
   currentSemester: 6,
   shift: 'morning',
+  gender: '',
+  hasDisability: false,
+  disabilityDescription: '',
+  curp: '',
 })
 
 const fullName = computed(() => {
@@ -65,9 +71,12 @@ async function loadProfile(): Promise<void> {
     eligibility.value = elig
     contactForm.phoneNumber = data.phoneNumber || ''
     contactForm.institutionalEmail = data.institutionalEmail || ''
-    contactForm.personalEmail = data.personalEmail || ''
     contactForm.currentSemester = data.currentSemester
     contactForm.shift = data.shift
+    contactForm.gender = data.gender ?? ''
+    contactForm.hasDisability = data.hasDisability
+    contactForm.disabilityDescription = data.disabilityDescription || ''
+    contactForm.curp = data.curp || ''
   } catch (err: any) {
     errorMessage.value =
       problemMessage(err, 'No se pudo cargar la información del expediente del alumno.')
@@ -86,9 +95,14 @@ async function handleSaveContact(): Promise<void> {
     const updated = await updateMyContact({
       phoneNumber: contactForm.phoneNumber.trim() || null,
       institutionalEmail: contactForm.institutionalEmail.trim() || null,
-      personalEmail: contactForm.personalEmail.trim() || null,
       currentSemester: contactForm.currentSemester,
       shift: contactForm.shift,
+      gender: contactForm.gender || null,
+      hasDisability: contactForm.hasDisability,
+      disabilityDescription: contactForm.hasDisability
+        ? contactForm.disabilityDescription.trim() || null
+        : null,
+      curp: contactForm.curp.trim().toUpperCase() || '',
     })
     profile.value = updated
     successMessage.value = 'Datos de contacto y turno actualizados exitosamente.'
@@ -155,7 +169,19 @@ useRealtimeRefresh(
     if (elig) eligibility.value = elig
   },
 )
-const contactValidation = useFormValidation(() => validateFields(contactForm, {phoneNumber:{max:20},institutionalEmail:optionalEmail,personalEmail:optionalEmail,currentSemester:{required:true,integer:true,min:1,maxNumber:15},shift:{required:true,choices:['morning','afternoon','night']}}))
+const contactValidation = useFormValidation(() => {
+  const errors = validateFields(contactForm, {
+    phoneNumber: { max: 20 },
+    institutionalEmail: optionalEmail,
+    currentSemester: { required: true, integer: true, min: 1, maxNumber: 15 },
+    shift: { required: true, choices: ['morning', 'afternoon', 'night'] },
+    disabilityDescription: { max: 150 },
+  })
+  if (contactForm.hasDisability && !contactForm.disabilityDescription.trim()) {
+    errors.disabilityDescription = ['Especifica el tipo de discapacidad.']
+  }
+  return errors
+})
 </script>
 
 <template>
@@ -276,8 +302,16 @@ const contactValidation = useFormValidation(() => validateFields(contactForm, {p
 
           <UiField v-model="contactForm.institutionalEmail" label="Correo Institucional (@monclova.tecnm.mx)" type="email" readonly hint="Administración gestiona el correo de acceso."  v-bind="contactValidation.field('institutionalEmail', 'Correo Institucional (@monclova.tecnm.mx)')" />
 
-          <UiField label="Correo Personal" v-bind="contactValidation.field('personalEmail', 'Correo Personal')" v-slot="{ controlAttrs }">
-            <input v-bind="controlAttrs" v-model="contactForm.personalEmail" type="email" placeholder="alumno@gmail.com" />
+          <UiField label="Sexo" hint="Requerido para reportes SEP 911" v-bind="contactValidation.field('gender', 'Sexo')" v-slot="{ controlAttrs }">
+            <select v-bind="controlAttrs" v-model="contactForm.gender">
+              <option value="">Seleccionar...</option>
+              <option value="M">Masculino (M)</option>
+              <option value="F">Femenino (F)</option>
+            </select>
+          </UiField>
+
+          <UiField label="CURP (Opcional)" v-bind="contactValidation.field('curp', 'CURP')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="contactForm.curp" type="text" maxlength="18" placeholder="18 caracteres (opcional)" />
           </UiField>
 
           <UiField label="Semestre Actual" v-bind="contactValidation.field('currentSemester', 'Semestre Actual')" v-slot="{ controlAttrs }">
@@ -290,6 +324,17 @@ const contactValidation = useFormValidation(() => validateFields(contactForm, {p
               <option value="afternoon">Vespertino</option>
               <option value="night">Nocturno</option>
             </select>
+          </UiField>
+
+          <UiField label="¿Tienes alguna discapacidad?" hint="Indicador estadístico SEP 911" v-slot="{ controlAttrs }">
+            <select v-bind="controlAttrs" :value="contactForm.hasDisability ? 'true' : 'false'" @change="contactForm.hasDisability = ($event.target as HTMLSelectElement).value === 'true'">
+              <option value="false">No</option>
+              <option value="true">Sí</option>
+            </select>
+          </UiField>
+
+          <UiField v-if="contactForm.hasDisability" label="Tipo de discapacidad *" v-bind="contactValidation.field('disabilityDescription', 'Tipo de discapacidad *')" v-slot="{ controlAttrs }">
+            <input v-bind="controlAttrs" v-model="contactForm.disabilityDescription" type="text" maxlength="150" placeholder="Ej. Motriz, visual, auditiva..." />
           </UiField>
         </div>
 

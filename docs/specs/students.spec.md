@@ -87,11 +87,15 @@ interface StudentRequest {
 }
 
 interface StudentContactRequest {   // autoservicio del estudiante (y pre-paso de solicitud PP/SS)
-  personalEmail: string | null;
-  institutionalEmail: string | null;
+  personalEmail?: string | null;    // opcional/legado; omitido en UI de perfil
+  institutionalEmail?: string | null;
   phoneNumber: string | null;
   currentSemester?: number;
   shift?: StudentShift;
+  gender?: "M" | "F" | null;
+  hasDisability?: boolean;
+  disabilityDescription?: string | null;
+  curp?: string | null;
 }
 
 interface EligibilityResult {

@@ -396,6 +396,33 @@ public partial class StudentsService(
             errors["shift"] = ["El turno debe ser morning, afternoon o night."];
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Gender))
+        {
+            var g = request.Gender.Trim().ToUpperInvariant();
+            if (g != "M" && g != "F")
+            {
+                errors["gender"] = ["El sexo debe ser 'M' (Masculino) o 'F' (Femenino)."];
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Curp))
+        {
+            var curp = request.Curp.Trim().ToUpperInvariant();
+            if (!CurpRegex().IsMatch(curp))
+            {
+                errors["curp"] = ["La CURP no cumple con el formato oficial de 18 caracteres."];
+            }
+        }
+
+        if (request.HasDisability == true && string.IsNullOrWhiteSpace(request.DisabilityDescription))
+        {
+            errors["disabilityDescription"] = ["Debe especificar la descripción cuando indica discapacidad."];
+        }
+        else if (!string.IsNullOrWhiteSpace(request.DisabilityDescription) && request.DisabilityDescription.Trim().Length > 150)
+        {
+            errors["disabilityDescription"] = ["La descripción de discapacidad no puede exceder 150 caracteres."];
+        }
+
         if (errors.Count > 0)
         {
             throw new ValidationException(errors);
@@ -414,6 +441,24 @@ public partial class StudentsService(
         if (!string.IsNullOrWhiteSpace(request.Shift))
         {
             student.Shift = request.Shift.Trim().ToLowerInvariant();
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Gender))
+        {
+            student.Gender = request.Gender.Trim().ToUpperInvariant();
+        }
+
+        if (request.Curp is not null)
+        {
+            student.Curp = NormalizeOptionalUpper(request.Curp);
+        }
+
+        if (request.HasDisability.HasValue)
+        {
+            student.HasDisability = request.HasDisability.Value;
+            student.DisabilityDescription = request.HasDisability.Value
+                ? NormalizeOptional(request.DisabilityDescription)
+                : null;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
