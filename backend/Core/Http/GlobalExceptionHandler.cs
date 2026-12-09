@@ -7,7 +7,9 @@ using TecNM.Api.Core.Exceptions;
 
 namespace TecNM.Api.Core.Http;
 
-public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+public sealed class GlobalExceptionHandler(
+    ILogger<GlobalExceptionHandler> logger,
+    IConfiguration configuration) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
@@ -16,6 +18,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     {
         if (exception is DbUpdateException { InnerException: PostgresException pg }) exception = pg;
         var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+        var exposeDebugDetails = configuration.GetValue<bool>("Diagnostics:ExposeExceptionDetails");
 
         var (statusCode, title, code, detail, errors) = exception switch
         {
@@ -53,7 +56,9 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 StatusCodes.Status500InternalServerError,
                 "Error interno del servidor",
                 "server.error",
-                "Ha ocurrido un error inesperado al procesar la solicitud.",
+                exposeDebugDetails
+                    ? FormatDebugDetail(exception)
+                    : "Ha ocurrido un error inesperado al procesar la solicitud.",
                 null)
         };
 
@@ -85,5 +90,19 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
 
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
         return true;
+    }
+
+    private static string FormatDebugDetail(Exception exception)
+    {
+        if (exception is PostgresException pg)
+        {
+            var extra = string.IsNullOrWhiteSpace(pg.Detail) ? string.Empty : $" | {pg.Detail}";
+            return $"[DEBUG PG {pg.SqlState}] {pg.MessageText}{extra}";
+        }
+
+        var inner = exception.InnerException is not null
+            ? $" -> {exception.InnerException.GetType().Name}: {exception.InnerException.Message}"
+            : string.Empty;
+        return $"[DEBUG {exception.GetType().Name}] {exception.Message}{inner}";
     }
 }

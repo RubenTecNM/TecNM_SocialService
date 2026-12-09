@@ -63,6 +63,7 @@ services:
       Integration__Clients__0__Scopes__0: "sspp.read"
       OpenApi__ExposePublicSpec: ${OPENAPI_EXPOSE_PUBLIC_SPEC:-true}
       OpenApi__ExposeInternalSpec: ${OPENAPI_EXPOSE_INTERNAL_SPEC:-false}
+      Diagnostics__ExposeExceptionDetails: ${APP_DEBUG_ERRORS:-false}
       ExternalServices__PostalCode__Enabled: ${EXTERNAL_POSTAL_CODE_ENABLED:-true}
       ExternalServices__PostalCode__BaseUrl: ${EXTERNAL_POSTAL_CODE_BASE_URL:-https://api.zippopotam.us/}
       ExternalServices__PostalCode__TimeoutSeconds: ${EXTERNAL_POSTAL_CODE_TIMEOUT_SECONDS:-5}

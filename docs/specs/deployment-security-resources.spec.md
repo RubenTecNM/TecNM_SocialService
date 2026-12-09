@@ -48,6 +48,7 @@ Especificación canónica para la configuración estricta de secretos (`.env`), 
 | `INTEGRATION_CLIENT_KEY` | Si habilitado | Llave `X-Api-Key` de al menos 32 bytes UTF-8. |
 | `OPENAPI_EXPOSE_PUBLIC_SPEC` | No | Expone `/openapi/v1-institutional.json` (default `true`). |
 | `OPENAPI_EXPOSE_INTERNAL_SPEC` | No | Expone `/openapi/internal.json` (default `false`). |
+| `APP_DEBUG_ERRORS` | No | Activa `Diagnostics__ExposeExceptionDetails` para mostrar el detalle técnico de excepciones `500` en `ProblemDetails.detail` durante diagnóstico (default `false`; mantener en `false` en producción normal). |
 | `EXTERNAL_POSTAL_CODE_*` | No | Configuración del servicio externo de códigos postales. |
 | `DB_*`, `DB_REPLICA_*`, `BACKEND_*`, `FRONTEND_*` | No | Límites y reservas de CPU, RAM y PIDs por contenedor (ver sección 2). |
 | `BACKUP_DIR`, `BACKUP_RETENTION_DAYS` | No | Ruta local y retención en días para scripts CLI de respaldo (default `./backups` y `28`). |
