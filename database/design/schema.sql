@@ -261,6 +261,8 @@ CREATE TABLE students (
     completed_credits integer NOT NULL DEFAULT 0,
     curriculum_progress_percentage numeric(5,2) NOT NULL DEFAULT 0.00,
     is_enrolled boolean NOT NULL DEFAULT true,
+    is_social_service_eligible boolean NOT NULL DEFAULT false,
+    registration_source varchar(32) NOT NULL DEFAULT 'staff_manual',
     has_valid_imss boolean NOT NULL DEFAULT false,
     imss_validity_file_url text NULL,
     imss_validated_at timestamp with time zone NULL,
@@ -292,7 +294,8 @@ CREATE TABLE students (
     CONSTRAINT ck_students__semester CHECK (current_semester BETWEEN 1 AND 15),
     CONSTRAINT ck_students__credits CHECK (completed_credits >= 0),
     CONSTRAINT ck_students__progress CHECK (curriculum_progress_percentage BETWEEN 0.00 AND 100.00),
-    CONSTRAINT ck_students__control_number_norm CHECK (control_number = upper(btrim(control_number)) AND control_number <> '')
+    CONSTRAINT ck_students__control_number_norm CHECK (control_number = upper(btrim(control_number)) AND control_number <> ''),
+    CONSTRAINT ck_students__registration_source CHECK (registration_source IN ('excel_import', 'staff_manual', 'login_control'))
 );
 
 CREATE UNIQUE INDEX uq_students__control_number ON students (control_number) WHERE deleted_at IS NULL;
@@ -304,6 +307,8 @@ CREATE INDEX idx_students__import_batch_id ON students (import_batch_id);
 CREATE INDEX idx_students__shift ON students (shift);
 CREATE INDEX idx_students__has_disability ON students (has_disability);
 CREATE INDEX idx_students__career_gender ON students (career_id, gender) WHERE deleted_at IS NULL;
+CREATE INDEX idx_students__is_social_service_eligible ON students (is_social_service_eligible) WHERE deleted_at IS NULL;
+CREATE INDEX idx_students__registration_source ON students (registration_source) WHERE deleted_at IS NULL;
 CREATE INDEX idx_students__deleted_at ON students (deleted_at);
 
 -- ----------------------------------------------------------------------------
@@ -1216,7 +1221,8 @@ LEFT JOIN LATERAL (SELECT * FROM social_services WHERE student_id=s.id AND delet
 LEFT JOIN LATERAL (SELECT count(*)::int AS approved_documents_count,max(reviewed_at) AS last_approved_at FROM expedient_documents
  WHERE student_id=s.id AND tramite_type='social_service' AND tramite_id=t.id AND origin='uploaded' AND status='approved' AND deleted_at IS NULL) d ON true
 LEFT JOIN social_service_follow_up_reviews r ON r.social_service_id=t.id AND r.period_id=p.id AND r.deleted_at IS NULL
-WHERE s.deleted_at IS NULL;
+WHERE s.deleted_at IS NULL
+  AND (s.is_social_service_eligible = true OR t.id IS NOT NULL);
 CREATE TABLE document_templates (
     key varchar(80) PRIMARY KEY,
     area varchar(20) NOT NULL CHECK (area IN ('social_service', 'internship')),
