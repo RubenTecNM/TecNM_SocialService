@@ -31,7 +31,7 @@ interface StudentListItem {
   accountUsername: string | null;
   accountStatus: "missing" | "active" | "inactive" | "inconsistent";
   isSocialServiceEligible: boolean;
-  registrationSource: "excel_import" | "staff_manual" | "login_control";
+  registrationSource: "excel_import" | "staff_manual" | "login_control" | "self_registered";
 }
 
 interface StudentDetail {
@@ -61,7 +61,7 @@ interface StudentDetail {
   imssValidatedAt: string | null;
   imssValidatedByName: string | null;
   isSocialServiceEligible: boolean;
-  registrationSource: "excel_import" | "staff_manual" | "login_control";
+  registrationSource: "excel_import" | "staff_manual" | "login_control" | "self_registered";
   createdAt: string;
   updatedAt: string;
 }

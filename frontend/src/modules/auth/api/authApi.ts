@@ -1,5 +1,6 @@
 import { http } from '../../../shared/api/http'
 import type {
+  FallbackStudentAccessRequest,
   OnboardingStatusResponse,
   SyncStudentAccessResponse,
   UserResponse,
@@ -17,6 +18,13 @@ export async function getOnboardingStatus(): Promise<OnboardingStatusResponse> {
 
 export async function syncStudentAccess(): Promise<SyncStudentAccessResponse> {
   const { data } = await http.post<SyncStudentAccessResponse>('/auth/sync-student-access')
+  return data
+}
+
+export async function submitFallbackStudentAccess(
+  payload: FallbackStudentAccessRequest,
+): Promise<SyncStudentAccessResponse> {
+  const { data } = await http.post<SyncStudentAccessResponse>('/auth/fallback-student-access', payload)
   return data
 }
 

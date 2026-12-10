@@ -295,7 +295,7 @@ CREATE TABLE students (
     CONSTRAINT ck_students__credits CHECK (completed_credits >= 0),
     CONSTRAINT ck_students__progress CHECK (curriculum_progress_percentage BETWEEN 0.00 AND 100.00),
     CONSTRAINT ck_students__control_number_norm CHECK (control_number = upper(btrim(control_number)) AND control_number <> ''),
-    CONSTRAINT ck_students__registration_source CHECK (registration_source IN ('excel_import', 'staff_manual', 'login_control'))
+    CONSTRAINT ck_students__registration_source CHECK (registration_source IN ('excel_import', 'staff_manual', 'login_control', 'self_registered'))
 );
 
 CREATE UNIQUE INDEX uq_students__control_number ON students (control_number) WHERE deleted_at IS NULL;

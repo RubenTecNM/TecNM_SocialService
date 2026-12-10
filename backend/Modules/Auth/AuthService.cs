@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using TecNM.Api.Core.Entities;
+using TecNM.Api.Core.Exceptions;
 using TecNM.Api.Data;
 
 namespace TecNM.Api.Modules.Auth;
@@ -238,6 +240,184 @@ public sealed class AuthService(
             new UserResponse(user.Id, user.Username, user.Email, user.FullName, ["student"]));
     }
 
+    public async Task<SyncStudentAccessResponse> RegisterFallbackStudentAccessAsync(
+        long userId,
+        FallbackStudentAccessRequest request,
+        CancellationToken cancellationToken)
+    {
+        var portalUrl = loginControlOptions?.IsConfigured == true ? loginControlOptions.PortalUrl : null;
+        var user = await dbContext.Users
+            .Include(u => u.UserRoles)
+            .ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+        if (user is null || !user.IsActive)
+        {
+            throw new AppException(401, "auth.unauthorized", "Sesión inválida.");
+        }
+
+        var activeRoles = user.UserRoles
+            .Where(ur => ur.DeletedAt == null && ur.Role != null && ur.Role.DeletedAt == null)
+            .Select(ur => ur.Role!.Name)
+            .Distinct()
+            .ToArray();
+
+        if (activeRoles.Any(r => r != "default"))
+        {
+            throw new AppException(403, "auth.forbidden", "Esta cuenta ya tiene un perfil operativo asignado.");
+        }
+
+        var evaluation = await EvaluateLoginControlStudentAsync(user, cancellationToken);
+
+        // Si LoginControl ya respondió y el alumno cumple todo, aprovisionar desde LoginControl
+        if (evaluation.Status.Status == "ready_to_activate")
+        {
+            var provisioned = await TryProvisionStudentFromLoginControlAsync(user, cancellationToken);
+            if (provisioned.Activated)
+            {
+                return new(
+                    true,
+                    provisioned.Status,
+                    new UserResponse(user.Id, user.Username, user.Email, user.FullName, ["student"]));
+            }
+        }
+
+        if (!evaluation.Status.CanUseLocalFallback || string.IsNullOrWhiteSpace(evaluation.Status.EnrollmentNumber))
+        {
+            throw new BusinessRuleException(
+                "auth.fallback_not_allowed",
+                "El registro de respaldo local no está habilitado para el estado actual de tu cuenta.");
+        }
+
+        var errors = new Dictionary<string, string[]>();
+        if (request.CurrentSemester < 1 || request.CurrentSemester > 15)
+        {
+            errors["currentSemester"] = ["El semestre debe estar entre 1 y 15."];
+        }
+
+        var career = await dbContext.Careers
+            .AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == request.CareerId && c.IsActive, cancellationToken);
+        if (career is null)
+        {
+            errors["careerId"] = ["Selecciona una carrera activa del catálogo institucional."];
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        if (request.CurrentSemester < MinInternshipSemester)
+        {
+            throw new BusinessRuleException(
+                "auth.semester_below_minimum",
+                $"Las Prácticas Profesionales están disponibles a partir de {MinInternshipSemester}° semestre.",
+                new Dictionary<string, string[]>
+                {
+                    ["currentSemester"] = [$"Debes cursar al menos {MinInternshipSemester}° semestre para activar tu acceso a Prácticas Profesionales."]
+                });
+        }
+
+        var enrollment = evaluation.Status.EnrollmentNumber.Trim().ToUpperInvariant();
+        var existingByControl = await dbContext.Students
+            .SingleOrDefaultAsync(s => s.ControlNumber.ToUpper() == enrollment, cancellationToken);
+
+        if (existingByControl is not null && existingByControl.UserId.HasValue && existingByControl.UserId.Value != user.Id)
+        {
+            throw new ConflictException(
+                "students.enrollment_conflict",
+                "Esta matrícula ya se encuentra vinculada a otra cuenta. Acude a Vinculación para conciliar tu expediente.");
+        }
+
+        var studentRole = await dbContext.Roles
+            .SingleOrDefaultAsync(r => r.Name == "student" && r.DeletedAt == null, cancellationToken)
+            ?? throw new NotFoundException("roles.not_found", "No existe el rol student.");
+
+        var email = (user.MicrosoftEmail ?? user.GoogleEmail ?? user.Email).Trim().ToLowerInvariant();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        if (existingByControl is not null)
+        {
+            existingByControl.UserId = user.Id;
+            if (string.IsNullOrWhiteSpace(existingByControl.InstitutionalEmail))
+            {
+                existingByControl.InstitutionalEmail = email;
+            }
+            if (!existingByControl.IsSocialServiceEligible)
+            {
+                existingByControl.CareerId = career!.Id;
+                existingByControl.CurrentSemester = request.CurrentSemester;
+            }
+        }
+        else
+        {
+            dbContext.Students.Add(new Student
+            {
+                UserId = user.Id,
+                CareerId = career!.Id,
+                ControlNumber = enrollment,
+                FirstName = user.FirstName,
+                FirstSurname = user.FirstSurname,
+                SecondSurname = user.SecondSurname,
+                Shift = "morning",
+                HasDisability = false,
+                InstitutionalEmail = email,
+                CurrentSemester = request.CurrentSemester,
+                CompletedCredits = 0,
+                CurriculumProgressPercentage = 0.00m,
+                IsEnrolled = true,
+                IsSocialServiceEligible = false,
+                SocialServiceEligiblePeriodId = null,
+                RegistrationSource = "self_registered"
+            });
+        }
+
+        var existingRoles = await dbContext.UserRoles
+            .Where(ur => ur.UserId == user.Id && ur.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+
+        var hasStudentRole = false;
+        foreach (var ur in existingRoles)
+        {
+            if (ur.RoleId == studentRole.Id)
+            {
+                hasStudentRole = true;
+            }
+            else if (ur.RoleId == DefaultRoleId)
+            {
+                dbContext.UserRoles.Remove(ur);
+            }
+        }
+
+        if (!hasStudentRole)
+        {
+            dbContext.UserRoles.Add(new UserRole
+            {
+                UserId = user.Id,
+                RoleId = studentRole.Id
+            });
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var activatedStatus = new OnboardingStatusResponse(
+            "ready_to_activate",
+            enrollment,
+            career!.Name,
+            request.CurrentSemester,
+            MinInternshipSemester,
+            portalUrl,
+            CanUseLocalFallback: false);
+
+        return new(
+            true,
+            activatedStatus,
+            new UserResponse(user.Id, user.Username, user.Email, user.FullName, ["student"]));
+    }
+
     private sealed record StudentProvisionEvaluation(
         OnboardingStatusResponse Status,
         LoginControlStudentInfo? StudentInfo,
@@ -249,26 +429,37 @@ public sealed class AuthService(
         var portalUrl = loginControlOptions?.IsConfigured == true ? loginControlOptions.PortalUrl : null;
         if (!user.ExternalId.HasValue || loginControlClient is null || loginControlOptions?.IsConfigured != true)
         {
-            return new(new("login_control_unavailable", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+            var canFallback = TryExtractStudentEnrollment(user, out var inferredEnrollment);
+            return new(
+                new("login_control_unavailable", canFallback ? inferredEnrollment : null, null, null, MinInternshipSemester, portalUrl, CanUseLocalFallback: canFallback),
+                null,
+                null,
+                null);
         }
 
         var query = await loginControlClient.GetUserByIdAsync(user.ExternalId.Value, cancellationToken);
         if (!query.Success || query.User is null)
         {
-            return new(new("login_control_unavailable", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+            var canFallback = TryExtractStudentEnrollment(user, out var inferredEnrollment);
+            return new(
+                new("login_control_unavailable", canFallback ? inferredEnrollment : null, null, null, MinInternshipSemester, portalUrl, CanUseLocalFallback: canFallback),
+                null,
+                null,
+                null);
         }
 
         var lcStudent = query.User.Student;
         if (lcStudent is null || string.IsNullOrWhiteSpace(lcStudent.EnrollmentNumber))
         {
-            return new(new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl), null, null, null);
+            return new(new("staff_pending_role", null, null, null, MinInternshipSemester, portalUrl, CanUseLocalFallback: false), null, null, null);
         }
 
         var enrollment = lcStudent.EnrollmentNumber.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(lcStudent.Career) || !lcStudent.Semester.HasValue)
+        var careerName = lcStudent.EffectiveCareerName;
+        if (string.IsNullOrWhiteSpace(careerName) || !lcStudent.Semester.HasValue)
         {
             return new(
-                new("student_profile_incomplete", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                new("student_profile_incomplete", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: false),
                 lcStudent,
                 null,
                 null);
@@ -277,7 +468,7 @@ public sealed class AuthService(
         if (lcStudent.Semester.Value < MinInternshipSemester)
         {
             return new(
-                new("student_semester_below_minimum", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                new("student_semester_below_minimum", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: false),
                 lcStudent,
                 null,
                 null);
@@ -288,11 +479,11 @@ public sealed class AuthService(
             .Where(c => c.IsActive)
             .ToListAsync(cancellationToken);
 
-        var matchedCareer = MatchCareerFromLoginControl(careers, lcStudent.Career);
+        var matchedCareer = MatchCareerFromLoginControl(careers, careerName);
         if (matchedCareer is null)
         {
             return new(
-                new("student_career_unmapped", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                new("student_career_unmapped", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: true),
                 lcStudent,
                 null,
                 null);
@@ -306,21 +497,21 @@ public sealed class AuthService(
             if (existingByControl.UserId.HasValue && existingByControl.UserId.Value != user.Id)
             {
                 return new(
-                    new("student_enrollment_conflict", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                    new("student_enrollment_conflict", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: false),
                     lcStudent,
                     matchedCareer,
                     null);
             }
 
             return new(
-                new("ready_to_activate", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+                new("ready_to_activate", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: false),
                 lcStudent,
                 matchedCareer,
                 existingByControl);
         }
 
         return new(
-            new("ready_to_activate", enrollment, lcStudent.Career, lcStudent.Semester, MinInternshipSemester, portalUrl),
+            new("ready_to_activate", enrollment, careerName, lcStudent.Semester, MinInternshipSemester, portalUrl, CanUseLocalFallback: false),
             lcStudent,
             matchedCareer,
             null);
@@ -443,6 +634,42 @@ public sealed class AuthService(
         }
     }
 
+    private static bool TryExtractStudentEnrollment(User user, out string enrollment)
+    {
+        foreach (var email in new[] { user.MicrosoftEmail, user.GoogleEmail, user.Email })
+        {
+            if (TryExtractStudentEnrollmentFromEmail(email, out enrollment))
+            {
+                return true;
+            }
+        }
+
+        enrollment = string.Empty;
+        return false;
+    }
+
+    private static bool TryExtractStudentEnrollmentFromEmail(string? email, out string enrollment)
+    {
+        enrollment = string.Empty;
+        if (string.IsNullOrWhiteSpace(email)) return false;
+
+        var trimmed = email.Trim();
+        var atIndex = trimmed.IndexOf('@');
+        if (atIndex <= 0 || atIndex == trimmed.Length - 1 || trimmed.LastIndexOf('@') != atIndex)
+        {
+            return false;
+        }
+
+        var localPart = trimmed[..atIndex].Trim().ToLowerInvariant();
+        if (!Regex.IsMatch(localPart, "^[a-z]+[0-9]{8}$", RegexOptions.CultureInvariant))
+        {
+            return false;
+        }
+
+        enrollment = localPart.ToUpperInvariant();
+        return true;
+    }
+
     private static Career? MatchCareerFromLoginControl(IReadOnlyList<Career> careers, string rawCareer)
     {
         var clean = NormalizeCareerText(rawCareer);
@@ -455,6 +682,8 @@ public sealed class AuthService(
         if (clean.Contains("GESTION")) return careers.FirstOrDefault(c => c.Code == "GE");
         if (clean.Contains("ENERGIA") || clean.Contains("SUSTENTABLE") || clean.Contains("RENOVABLE"))
             return careers.FirstOrDefault(c => c.Code == "ER");
+        if (clean.Contains("MECATRONICA"))
+            return careers.FirstOrDefault(c => c.Code == "MCT");
         if (clean.Contains("MECANICA") || clean.Contains("ELECTROMECANICA"))
             return careers.FirstOrDefault(c => c.Code == "MEC");
 

@@ -5,7 +5,10 @@ import { canReadProcess, hasRole, loadSession } from '../../../shared/composable
 import { useRealtimeRefresh } from '../../../shared/composables/useRealtime'
 import { useRouter } from 'vue-router'
 import { getRoleDisplayLabel } from '../../../app/layouts/mainLayout.config'
-import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard } from '../../../shared/components'
+import { UiAlert, UiBadge, UiBasePage, UiButton, UiCard, UiField } from '../../../shared/components'
+import { problemMessage } from '../../../shared/api/problemDetails'
+import { getCareerOptions } from '../../catalogs/api/careersApi'
+import type { OptionItem } from '../../catalogs/types/careers'
 import { getReviewQueue } from '../../expedients/api/expedientsApi'
 import type { ReviewQueueItem } from '../../expedients/types/expedients'
 import { getInternships, getMyInternship } from '../../internships/api/internshipsApi'
@@ -20,7 +23,12 @@ import type {
 } from '../../social-service/types/socialService'
 import { getMyEligibility, getMyStudentProfile } from '../../students/api/studentsApi'
 import type { StudentDetail, StudentEligibility } from '../../students/types/students'
-import { getOnboardingStatus, me, syncStudentAccess } from '../api/authApi'
+import {
+  getOnboardingStatus,
+  me,
+  submitFallbackStudentAccess,
+  syncStudentAccess,
+} from '../api/authApi'
 import type { OnboardingStatusResponse, UserResponse } from '../types/auth'
 
 const router = useRouter()
@@ -32,6 +40,13 @@ const errorMessage = ref('')
 const onboardingStatus = ref<OnboardingStatusResponse | null>(null)
 const isSyncingStudentAccess = ref(false)
 const syncFeedback = ref('')
+const fallbackCareers = ref<OptionItem[]>([])
+const isSubmittingFallback = ref(false)
+const fallbackError = ref('')
+const fallbackForm = reactive({
+  careerId: 0,
+  currentSemester: 4,
+})
 
 // Datos para vista de Estudiante
 const studentProfile = ref<StudentDetail | null>(null)
@@ -293,6 +308,16 @@ async function loadData(): Promise<void> {
       animateStaffKpis()
     } else if (isDefaultOnly.value) {
       onboardingStatus.value = await getOnboardingStatus().catch(() => null)
+      if (onboardingStatus.value?.canUseLocalFallback) {
+        const careers = await getCareerOptions().catch(() => [])
+        fallbackCareers.value = careers
+        if (careers.length > 0 && !fallbackForm.careerId) {
+          fallbackForm.careerId = careers[0].id
+        }
+        if (onboardingStatus.value.semester && onboardingStatus.value.semester >= 4) {
+          fallbackForm.currentSemester = onboardingStatus.value.semester
+        }
+      }
     }
   } catch (err: any) {
     errorMessage.value = err?.response?.data?.message || 'No se pudo cargar la información del panel.'
@@ -324,6 +349,45 @@ async function handleSyncStudentAccess(): Promise<void> {
     syncFeedback.value = 'No se pudo verificar tu perfil en este momento. Intenta nuevamente.'
   } finally {
     isSyncingStudentAccess.value = false
+  }
+}
+
+async function handleSubmitFallback(): Promise<void> {
+  if (isSubmittingFallback.value) return
+  fallbackError.value = ''
+
+  if (!fallbackForm.careerId) {
+    fallbackError.value = 'Selecciona tu carrera.'
+    return
+  }
+
+  const sem = Number(fallbackForm.currentSemester)
+  if (!Number.isInteger(sem) || sem < 1 || sem > 15) {
+    fallbackError.value = 'Ingresa un semestre válido entre 1 y 15.'
+    return
+  }
+
+  const minSem = onboardingStatus.value?.minInternshipSemester ?? 4
+  if (sem < minSem) {
+    fallbackError.value = `Las Prácticas Profesionales están disponibles a partir de ${minSem}° semestre.`
+    return
+  }
+
+  isSubmittingFallback.value = true
+  try {
+    const res = await submitFallbackStudentAccess({
+      careerId: fallbackForm.careerId,
+      currentSemester: sem,
+    })
+    onboardingStatus.value = res.onboarding
+    if (res.activated) {
+      await loadSession()
+      await loadData()
+    }
+  } catch (err: any) {
+    fallbackError.value = problemMessage(err, 'No se pudo activar tu expediente en este momento.')
+  } finally {
+    isSubmittingFallback.value = false
   }
 }
 
@@ -504,18 +568,72 @@ useRealtimeRefresh(
       </UiCard>
 
       <UiCard
-        v-else-if="onboardingStatus?.status === 'student_career_unmapped' || onboardingStatus?.status === 'student_enrollment_conflict'"
+        v-else-if="onboardingStatus?.canUseLocalFallback"
+        title="Activar acceso estudiantil para Prácticas Profesionales (Registro local)"
+      >
+        <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
+          {{
+            onboardingStatus.status === 'student_career_unmapped'
+              ? `Tu carrera registrada en LoginControl (${onboardingStatus.career}) no coincide con el catálogo actual. Selecciona tu carrera y confirma tu semestre para continuar.`
+              : 'Por el momento no fue posible consultar tu semestre y carrera desde TecNM LoginControl. Como respaldo, puedes registrar tus datos aquí para solicitar Prácticas Profesionales (a partir de 4° semestre).'
+          }}
+        </p>
+        <p style="margin: 0 0 0.75rem;">
+          <strong>Matrícula:</strong> <code>{{ onboardingStatus.enrollmentNumber }}</code>
+          · <strong>Correo:</strong> <code>{{ user?.email }}</code>
+        </p>
+        <UiAlert v-if="fallbackError" tone="danger" style="margin-bottom: 0.75rem;">
+          {{ fallbackError }}
+        </UiAlert>
+        <UiAlert v-if="syncFeedback" tone="info" style="margin-bottom: 0.75rem;">
+          {{ syncFeedback }}
+        </UiAlert>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;">
+          <UiField label="Carrera *" v-slot="{ controlAttrs }">
+            <select v-bind="controlAttrs" v-model.number="fallbackForm.careerId" :disabled="isSubmittingFallback">
+              <option v-for="c in fallbackCareers" :key="c.id" :value="c.id">{{ c.label }}</option>
+            </select>
+          </UiField>
+          <UiField label="Semestre actual (4–15) *" hint="Prácticas Profesionales requiere mínimo 4° semestre" v-slot="{ controlAttrs }">
+            <input
+              v-bind="controlAttrs"
+              v-model.number="fallbackForm.currentSemester"
+              type="number"
+              min="1"
+              max="15"
+              :disabled="isSubmittingFallback"
+            />
+          </UiField>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+          <UiButton
+            variant="primary"
+            size="sm"
+            :disabled="isSubmittingFallback"
+            @click="handleSubmitFallback"
+          >
+            {{ isSubmittingFallback ? 'Activando acceso...' : 'Activar acceso a Prácticas Profesionales' }}
+          </UiButton>
+          <UiButton
+            variant="secondary"
+            size="sm"
+            :disabled="isSyncingStudentAccess || isSubmittingFallback"
+            @click="handleSyncStudentAccess"
+          >
+            {{ isSyncingStudentAccess ? 'Verificando...' : 'Reintentar con LoginControl' }}
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <UiCard
+        v-else-if="onboardingStatus?.status === 'student_enrollment_conflict'"
         title="Requiere validación de Vinculación"
       >
         <p style="margin: 0 0 0.75rem; color: var(--color-text-muted);">
           Tu cuenta institucional (<strong>{{ user?.email }}</strong>) requiere revisión manual en la División de Gestión Tecnológica y Vinculación para vincular tu matrícula <code>{{ onboardingStatus.enrollmentNumber }}</code>.
         </p>
         <UiAlert tone="warning">
-          {{
-            onboardingStatus.status === 'student_enrollment_conflict'
-              ? 'Esta matrícula ya se encuentra vinculada a otra cuenta en el sistema. Acude a Vinculación para conciliar tu expediente.'
-              : 'Tu carrera registrada en LoginControl no coincide con el catálogo activo de SSPP. Acude a Vinculación para registrar tu expediente.'
-          }}
+          Esta matrícula ya se encuentra vinculada a otra cuenta en el sistema. Acude a Vinculación para conciliar tu expediente.
         </UiAlert>
       </UiCard>
 

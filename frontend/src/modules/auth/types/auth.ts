@@ -30,6 +30,12 @@ export interface OnboardingStatusResponse {
   semester: number | null
   minInternshipSemester: number
   loginControlPortalUrl: string | null
+  canUseLocalFallback: boolean
+}
+
+export interface FallbackStudentAccessRequest {
+  careerId: number
+  currentSemester: number
 }
 
 export interface SyncStudentAccessResponse {

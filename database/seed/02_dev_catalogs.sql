@@ -8,10 +8,11 @@ INSERT INTO careers (code, name, total_credits, is_active)
 VALUES
     ('INF', 'Ingeniería Informática', 260, true),
     ('IND', 'Ingeniería Industrial', 260, true),
-    ('MEC', 'Ingeniería Electromecánica', 260, true),
+    ('MEC', 'Ingeniería Mecánica', 260, true),
+    ('MCT', 'Ingeniería Mecatrónica', 260, true),
     ('ELE', 'Ingeniería Electrónica', 260, true),
     ('GE',  'Ingeniería en Gestión Empresarial', 260, true),
-    ('ER',  'Ingeniería en Energías Renovables', 260, true)
+    ('ER',  'Ingeniería en Energías Sustentables', 260, true)
 ON CONFLICT (code) WHERE deleted_at IS NULL DO UPDATE SET
     name = EXCLUDED.name,
     total_credits = EXCLUDED.total_credits,

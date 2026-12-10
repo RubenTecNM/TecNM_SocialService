@@ -135,6 +135,18 @@ public sealed class AuthController(
         return Ok(result);
     }
 
+    [Authorize(Roles = "default")]
+    [HttpPost("fallback-student-access")]
+    public async Task<ActionResult<SyncStudentAccessResponse>> FallbackStudentAccess(
+        [FromBody] FallbackStudentAccessRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = authService.GetCurrentUser(User);
+        if (user is null) return Unauthorized();
+        var result = await authService.RegisterFallbackStudentAccessAsync(user.Id, request, cancellationToken);
+        return Ok(result);
+    }
+
     [AllowAnonymous]
     [HttpPost("logout")]
     public IActionResult Logout()

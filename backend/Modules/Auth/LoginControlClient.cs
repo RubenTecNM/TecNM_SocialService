@@ -65,8 +65,14 @@ public sealed record LoginControlExchangeResult(
 
 public sealed record LoginControlStudentInfo(
     string EnrollmentNumber,
-    string? Career,
-    int? Semester);
+    Guid? CareerId,
+    string? CareerName,
+    int? Semester,
+    string? Career = null)
+{
+    public string? EffectiveCareerName =>
+        !string.IsNullOrWhiteSpace(CareerName) ? CareerName : Career;
+}
 
 public sealed record LoginControlUserProfile(
     Guid Id,

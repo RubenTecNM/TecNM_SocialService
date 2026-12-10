@@ -62,7 +62,7 @@ public partial class StudentImportsService(
         ["Primer Apellido", "Sí", "Apellido paterno (máximo 70 caracteres)", "PÉREZ"],
         ["Segundo Apellido", "No", "Apellido materno (máximo 70 caracteres)", "LÓPEZ"],
         ["Nombre(s)", "Sí", "Nombre(s) de pila (máximo 100 caracteres)", "MARÍA FERNANDA"],
-        ["Carrera", "Sí", "Clave de carrera (INF, IND, MEC, ELE, GE, ER) o nombre", "INF"],
+        ["Carrera", "Sí", "Clave de carrera (INF, IND, MEC, MCT, ELE, GE, ER) o nombre", "INF"],
         ["Correo Institucional", "Sí", "Correo válido para cuenta de acceso SSO (máximo 254 caracteres)", "l24050001@monclova.tecnm.mx"],
         ["CURP", "No", "18 caracteres en formato oficial", "PELM040512MCLRPL01"],
         ["Sexo", "No", "M (Hombre / Masculino) o F (Mujer / Femenino)", "F"],
@@ -762,6 +762,8 @@ public partial class StudentImportsService(
             return byCode;
         }
 
+        if (clean.Contains("MECATRONICA") || clean == "MCT")
+            return careers.FirstOrDefault(c => c.Code == "MCT");
         if (clean.Contains("MECANICA") || clean.Contains("ELECTROMECANICA") || clean == "MEC")
             return careers.FirstOrDefault(c => c.Code == "MEC");
         if (clean.Contains("INDUSTRIAL") || clean == "IND")

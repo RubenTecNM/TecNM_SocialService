@@ -22,7 +22,12 @@ public sealed record OnboardingStatusResponse(
     string? Career,
     int? Semester,
     int MinInternshipSemester,
-    string? LoginControlPortalUrl);
+    string? LoginControlPortalUrl,
+    bool CanUseLocalFallback = false);
+
+public sealed record FallbackStudentAccessRequest(
+    long CareerId,
+    int CurrentSemester);
 
 public sealed record SyncStudentAccessResponse(
     bool Activated,
