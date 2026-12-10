@@ -162,7 +162,10 @@ public sealed class TemplateManagement(TecNMDbContext db, ICurrentUser user, Tim
         VerifyHash(version);
         if (source) return version.Pdf;
         var compatible = await branding.CompatibleAsync(version, ct);
-        return await branding.RenderAsync(compatible ?? version, null, ct);
+        var sampleData = key is "ss-presentation-letter" or "pp-presentation-letter"
+            ? TemplateSamples.CreateForTemplate(key, longSample: false)
+            : null;
+        return await branding.RenderAsync(compatible ?? version, sampleData, ct, allowAuthorityPlaceholder: true);
     }
 
     public async Task<TemplateVersionDetail> CreateDraftAsync(string key, CancellationToken ct)
@@ -333,7 +336,7 @@ public sealed class TemplateManagement(TecNMDbContext db, ICurrentUser user, Tim
         if (TemplateBranding.RequiresAuthorities(version.TemplateKey) && layout.AuthorityFields is not { Length: > 0 } &&
             await Versions.AnyAsync(v => v.TemplateKey == version.TemplateKey && v.AuthorityCompatibilityForId != null, ct))
             throw new BusinessRuleException("templates.authority_base_required", "Adopta la base con destinatarios editables.");
-        return await branding.RenderAsync(version, TemplateSamples.Create(longSample), ct);
+        return await branding.RenderAsync(version, TemplateSamples.CreateForTemplate(version.TemplateKey, longSample), ct);
     }
 
     private async Task<DocumentTemplate> GetTemplate(string key, CancellationToken ct)

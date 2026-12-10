@@ -552,10 +552,13 @@ public sealed class InternshipsService(
             ? await dbContext.CompanySupervisors.AsNoTracking().SingleOrDefaultAsync(s => s.Id == entity.SupervisorId.Value, ct)
             : null);
 
-        var authority = await dbContext.InstitutionalAuthorities
+        var activeAuthorities = await dbContext.InstitutionalAuthorities
             .AsNoTracking()
-            .Where(a => a.IsActive && a.RoleKey == "outreach_division_head")
-            .FirstOrDefaultAsync(ct);
+            .Where(a => a.IsActive && (a.RoleKey == "outreach_division_head" || a.RoleKey == "internship_coordinator" || a.RoleKey == "social_service_head"))
+            .ToListAsync(ct);
+        var authority = activeAuthorities.FirstOrDefault(a => a.RoleKey == "outreach_division_head")
+            ?? activeAuthorities.FirstOrDefault(a => a.RoleKey == "internship_coordinator")
+            ?? activeAuthorities.FirstOrDefault(a => a.RoleKey == "social_service_head");
 
         var esMx = CultureInfo.GetCultureInfo("es-MX");
         var issueDate = entity.PresentationLetterDate ?? ImssEligibilityService.Today(timeProvider);

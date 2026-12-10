@@ -349,7 +349,9 @@ async function readVersion(id: number): Promise<void> {
   const response = await http.get<Blob>(route.value + '/versions/' + id + '/file', {
     responseType: 'blob',
   })
-  openFile(response.data, (labels[key.value] ?? key.value) + ' · versión ' + id)
+  const match = history.value.find((v) => v.id === id)
+  const label = match?.versionNumber ?? (current.value?.activeVersionId === id ? current.value.activeVersionNumber : null) ?? id
+  openFile(response.data, (labels[key.value] ?? key.value) + ' · versión ' + label)
 }
 
 async function createDraft(): Promise<void> {
