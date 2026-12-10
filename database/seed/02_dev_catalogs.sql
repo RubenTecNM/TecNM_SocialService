@@ -208,10 +208,10 @@ VALUES
     ),
     (
         'internship_presentation_letter',
-        'PR',
+        'PP_CP',
         2026,
         0,
-        'EJ26/{PREFIX}{SEQ:3}',
+        '{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}',
         'Cartas de Presentación de Prácticas Profesionales'
     ),
     (

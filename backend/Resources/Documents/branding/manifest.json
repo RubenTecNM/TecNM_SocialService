@@ -599,5 +599,111 @@
         "png": "20f16d7c6e503ace.png"
       }
     ]
+  },
+  "ss-presentation-letter": {
+    "sha256": "a383135e86a178f489b9df88b28ae90bc2bea06f5f648047955d3a90e2bd30c8",
+    "file": "ss-presentation-letter-clean.pdf",
+    "authorityFile": null,
+    "authorityFields": [
+      {
+        "role": "social_service_head",
+        "part": "name",
+        "placement": {
+          "key": "social_service_head.name",
+          "x": 62.0,
+          "y": 530.0,
+          "width": 320.0,
+          "height": 16.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      },
+      {
+        "role": "social_service_head",
+        "part": "position",
+        "placement": {
+          "key": "social_service_head.position",
+          "x": 62.0,
+          "y": 544.0,
+          "width": 360.0,
+          "height": 28.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      }
+    ],
+    "zones": [
+      { "name": "Educación", "page": 0, "x": 44.0, "y": 26.0, "width": 152.0, "height": 42.0, "png": "c46338629af35966.png" },
+      { "name": "TecNM", "page": 0, "x": 214.0, "y": 26.0, "width": 94.0, "height": 42.0, "png": "7b210244174a76fd.png" },
+      { "name": "Coahuila", "page": 0, "x": 324.0, "y": 24.0, "width": 130.0, "height": 44.0, "png": "ec7ac7c863bdddb3.png" },
+      { "name": "SEDU", "page": 0, "x": 470.0, "y": 28.0, "width": 98.0, "height": 38.0, "png": "75c3b071586e7e50.png" },
+      { "name": "Marca de pie 1", "page": 0, "x": 46.0, "y": 668.0, "width": 38.0, "height": 38.0, "png": "bad068a2be854f5c.png" },
+      { "name": "Marca de pie 2", "page": 0, "x": 88.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "a42b4e9dfb54c0d5.png" },
+      { "name": "Marca de pie 3", "page": 0, "x": 118.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "74111349ff359bfb.png" },
+      { "name": "Marca de pie 4", "page": 0, "x": 148.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "752aa0031f34c06c.png" },
+      { "name": "Marca de pie 5", "page": 0, "x": 178.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "ea31a646e79a92b0.png" },
+      { "name": "Marca de pie 6", "page": 0, "x": 210.0, "y": 668.0, "width": 34.0, "height": 38.0, "png": "d8ee10effdb52475.png" },
+      { "name": "Marca de pie 7", "page": 0, "x": 248.0, "y": 668.0, "width": 34.0, "height": 38.0, "png": "ee2b994ee90ca9ff.png" },
+      { "name": "Marca de pie 8", "page": 0, "x": 286.0, "y": 668.0, "width": 48.0, "height": 38.0, "png": "2e100aa0cc702c57.png" }
+    ]
+  },
+  "pp-presentation-letter": {
+    "sha256": "a383135e86a178f489b9df88b28ae90bc2bea06f5f648047955d3a90e2bd30c8",
+    "file": "pp-presentation-letter-clean.pdf",
+    "authorityFile": null,
+    "authorityFields": [
+      {
+        "role": "outreach_division_head",
+        "part": "name",
+        "placement": {
+          "key": "outreach_division_head.name",
+          "x": 62.0,
+          "y": 530.0,
+          "width": 320.0,
+          "height": 16.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      },
+      {
+        "role": "outreach_division_head",
+        "part": "position",
+        "placement": {
+          "key": "outreach_division_head.position",
+          "x": 62.0,
+          "y": 544.0,
+          "width": 360.0,
+          "height": 28.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      }
+    ],
+    "zones": [
+      { "name": "Educación", "page": 0, "x": 44.0, "y": 26.0, "width": 152.0, "height": 42.0, "png": "c46338629af35966.png" },
+      { "name": "TecNM", "page": 0, "x": 214.0, "y": 26.0, "width": 94.0, "height": 42.0, "png": "7b210244174a76fd.png" },
+      { "name": "Coahuila", "page": 0, "x": 324.0, "y": 24.0, "width": 130.0, "height": 44.0, "png": "ec7ac7c863bdddb3.png" },
+      { "name": "SEDU", "page": 0, "x": 470.0, "y": 28.0, "width": 98.0, "height": 38.0, "png": "75c3b071586e7e50.png" },
+      { "name": "Marca de pie 1", "page": 0, "x": 46.0, "y": 668.0, "width": 38.0, "height": 38.0, "png": "bad068a2be854f5c.png" },
+      { "name": "Marca de pie 2", "page": 0, "x": 88.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "a42b4e9dfb54c0d5.png" },
+      { "name": "Marca de pie 3", "page": 0, "x": 118.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "74111349ff359bfb.png" },
+      { "name": "Marca de pie 4", "page": 0, "x": 148.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "752aa0031f34c06c.png" },
+      { "name": "Marca de pie 5", "page": 0, "x": 178.0, "y": 668.0, "width": 28.0, "height": 38.0, "png": "ea31a646e79a92b0.png" },
+      { "name": "Marca de pie 6", "page": 0, "x": 210.0, "y": 668.0, "width": 34.0, "height": 38.0, "png": "d8ee10effdb52475.png" },
+      { "name": "Marca de pie 7", "page": 0, "x": 248.0, "y": 668.0, "width": 34.0, "height": 38.0, "png": "ee2b994ee90ca9ff.png" },
+      { "name": "Marca de pie 8", "page": 0, "x": 286.0, "y": 668.0, "width": 48.0, "height": 38.0, "png": "2e100aa0cc702c57.png" }
+    ]
   }
 }

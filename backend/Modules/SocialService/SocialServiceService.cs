@@ -21,7 +21,6 @@ public sealed class SocialServiceService(
     DocumentSeriesService documentSeriesService,
     ImssEligibilityService imss,
     DocumentsService documents,
-    PresentationLetterPdfGenerator presentationLetterPdf,
     IFileStorage storage,
     TimeProvider timeProvider,
     TemplateCatalog templates,
@@ -651,16 +650,25 @@ public sealed class SocialServiceService(
             : "vinculacion@monclova.tecnm.mx";
 
         var issueDate = entity.PresentationLetterDate ?? ImssEligibilityService.Today(timeProvider);
-        var bytes = presentationLetterPdf.Generate(new PresentationLetterData(
-            StudentFullNameUpper: studentNameUpper,
-            ControlNumber: student.ControlNumber,
-            CareerName: student.Career?.Name ?? "Ingeniería",
-            Folio: entity.PresentationLetterFolio ?? "PENDIENTE",
-            IssueDate: issueDate,
-            AcceptanceEmail: acceptanceEmail,
-            AuthorityFullNameWithTitle: authorityFullName,
-            AuthorityPosition: authority.Position,
-            AuthorityInitials: authority.SignatureInitials));
+        var esMx = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+        var formattedDate = $"{issueDate.Day:00}/{issueDate.ToString("MMMM", esMx).ToLower(esMx)}/{issueDate.Year}";
+        var careerName = string.IsNullOrWhiteSpace(student.Career?.Name) ? "Ingeniería" : student.Career.Name.Trim();
+        var letterData = new Dictionary<string, object?>
+        {
+            ["letterDate"] = $"Monclova, Coahuila, {formattedDate}",
+            ["letterFolio"] = $"No. De Oficio: {entity.PresentationLetterFolio ?? "PENDIENTE"}",
+            ["letterSubject"] = "**Asunto:** Carta de Presentación",
+            ["recipientBlock"] = "A QUIEN CORRESPONDA.",
+            ["letterBody"] =
+                $"Por medio de este conducto presentamos a sus finas atenciones al (la) **{studentNameUpper.Trim()}** número de control escolar **{student.ControlNumber.Trim()}** estudiante de la carrera de **{careerName}** es quien desea realizar el **Servicio Social** en la dependencia, cubriendo un total de 480 horas, en un tiempo no menor a 6 meses a partir de la fecha.\n\n" +
+                "Es importante hacer de su conocimiento que según los archivos de Servicios Escolares, todos los alumnos que se encuentran inscritos en esta institución cuentan con un seguro contra accidentes.\n\n" +
+                $"Así mismo, solicitamos la carta de aceptación sea enviada de manera digital a {acceptanceEmail}\n\n" +
+                "Agradeciendo las atenciones que brinden al portador de la presente, me despido de usted.",
+            ["authorityInitials"] = string.IsNullOrWhiteSpace(authority.SignatureInitials)
+                ? null
+                : $"*{authority.SignatureInitials.Trim().ToUpperInvariant()}"
+        };
+        var bytes = await templates.ResolveAsync("ss-presentation-letter", entity.Id, letterData, ct);
 
         await using var stream = new MemoryStream(bytes);
         var file = new FormFile(stream, 0, bytes.Length, "file", $"CartaPresentacion_{student.ControlNumber}.pdf");
@@ -677,7 +685,7 @@ public sealed class SocialServiceService(
             OriginalFileName = $"CartaPresentacion_{student.ControlNumber}.pdf",
             FileSizeBytes = bytes.Length,
             ContentSha256 = Convert.ToHexString(SHA256.HashData(bytes)),
-            TemplateVersion = PresentationLetterPdfGenerator.TemplateVersionTag,
+            TemplateVersion = "ss-presentation-letter",
             ReviewedBy = currentUser.Id,
             ReviewedAt = DateTimeOffset.UtcNow
         });

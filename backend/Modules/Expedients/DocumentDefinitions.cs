@@ -15,7 +15,7 @@ public static class DocumentDefinitions
         var staff = (user.IsInRole("admin") || user.IsInRole("department_head")) || user.IsInRole(type == "internship" ? "internship_coordinator" : "social_service_officer");
         if (type == "internship") return
         [
-            new("CP", "Carta de Presentación", CanUpload: false),
+            new("CP", "Carta de Presentación", PdfKey: "presentation_letter", CanUpload: false, BlockedReason: "Se emite automáticamente al aprobar la solicitud."),
             new("CA", "Carta de Aceptación", CanUpload: staff,
                 BlockedReason: staff ? null : "La empresa la envía a arturo.martinez@monclova.tecnm.mx. Vinculación la incorpora al expediente."),
             new("EV", "Anexo XVII · Evaluación de desempeño", "evaluation", CanUpload: user.IsInRole("student")),

@@ -357,7 +357,7 @@ async function handleApproveRequest(): Promise<void> {
   try {
     await approveInternship(selectedDetail.value.id, approveObservations.value.trim())
     successMessage.value =
-      'Solicitud aprobada. Se generó automáticamente la Carta de Presentación con folio EJ26/PR...'
+      'Solicitud aprobada. Se generó automáticamente la Carta de Presentación con folio PP_CP...'
     isObservationsModalOpen.value = false
     await refreshCurrentDetail()
   } catch (err: any) {
@@ -387,7 +387,7 @@ async function handleViewDocPdf(docId: number): Promise<void> {
 async function handlePrint(docKey: 'presentation_letter' | 'evaluation' | 'release_certificate'): Promise<void> {
   if (!selectedDetail.value) return
   try {
-    if (docKey !== 'release_certificate' && docKey !== 'presentation_letter') {
+    if (docKey !== 'release_certificate') {
       const response = await http.get(`/internships/${selectedDetail.value.id}/pdf/${docKey}`, { responseType: 'blob' })
       const url = URL.createObjectURL(response.data)
       const link = document.createElement('a')
@@ -487,7 +487,7 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
         </div>
         <h1 class="exec-title">Gestión de Prácticas Profesionales (Vinculación)</h1>
         <p class="exec-subtitle">
-          Emisión de Cartas de Presentación (`EJ26/PR...`), validación de Oficios de Aceptación membretados (`arturo.martinez@monclova.tecnm.mx`) y acreditación
+          Emisión de Cartas de Presentación (`PP_CP...`), validación de Oficios de Aceptación membretados (`arturo.martinez@monclova.tecnm.mx`) y acreditación
         </p>
       </div>
 
@@ -973,7 +973,7 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
           <p class="observations-helper">
             Contacto confirmado: <strong>{{ selectedDetail.student.phoneNumber || 'Sin teléfono' }}</strong> ·
             <strong>{{ selectedDetail.student.institutionalEmail || 'Sin correo' }}</strong>.
-            Registra las observaciones de coordinación para emitir la Carta de Presentación (`EJ26/PR...`).
+            Registra las observaciones de coordinación para emitir la Carta de Presentación (`PP_CP...`).
           </p>
 
           <UiField
@@ -1020,7 +1020,7 @@ watchValidation(isObservationsModalOpen, () => observationsValidation.reset())
             :loading="isActionRunning"
             @click="handleApproveRequest"
           >
-            {{ isActionRunning ? 'Emitiendo...' : 'Aprobar Solicitud y Emitir Carta de Presentación (EJ26/PR...)' }}
+            {{ isActionRunning ? 'Emitiendo...' : 'Aprobar Solicitud y Emitir Carta de Presentación (PP_CP...)' }}
           </UiButton>
         </template>
 

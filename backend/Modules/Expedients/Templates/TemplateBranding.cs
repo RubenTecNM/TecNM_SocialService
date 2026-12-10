@@ -11,7 +11,8 @@ namespace TecNM.Api.Modules.Expedients.Templates;
 
 public sealed class TemplateBranding(TecNMDbContext db, OfficialPdfService pdf, ICurrentUser user, TimeProvider clock)
 {
-    internal static bool RequiresAuthorities(string key) => key is "ss-termination" or "ss-acceptance-example";
+    internal static bool RequiresAuthorities(string key) =>
+        key is "ss-termination" or "ss-acceptance-example" or "ss-presentation-letter" or "pp-presentation-letter";
 
     public Task<List<LogoSummary>> ListAsync(CancellationToken ct) =>
         db.Set<DocumentLogo>().AsNoTracking().OrderByDescending(logo => logo.Id)

@@ -74,7 +74,7 @@ Alias para estudiante: `studentId` puede ser `me` (`/api/students/me/documents`)
 | **SS** | `R1`, `R2`, `R3` | Anexo XXII — Reportes Bimestrales 1, 2 y 3 | El alumno llena el formulario de cada reporte en el sistema, imprime el PDF ya con todos los datos, recaba firma y sello del supervisor y sube el PDF escaneado. |
 | **SS** | `EV1`, `EV2`, `EV3` | Anexos XXIII, XXIV y XXV — Evaluaciones Cualitativas | El alumno llena los datos en el formulario del sistema, imprime los formatos ya llenos, recaba firma y sello y sube el PDF escaneado por bimestre/final. |
 | **SS** | `CT` | Anexo XIX — Carta de Terminación | Emitida por la dependencia (con firma y sello). El alumno la sube escaneada para liberación. |
-| **PP** | `CP` | Carta de Presentación (`EJ26/PR...`) | Se genera automáticamente con plantilla cuando el alumno solicita apertura adjuntando su Vigencia IMSS. |
+| **PP** | `CP` | Carta de Presentación (`PP_CP...`) | Se genera automáticamente con plantilla PDF administrable (`pp-presentation-letter`) al aprobar la solicitud. |
 | **PP** | `CA` | Oficio de Aceptación | En hoja membretada con firma y sello (la empresa la envía a `arturo.martinez@monclova.tecnm.mx` y/o el alumno la sube al sistema). |
 | **PP** | `EV` | Anexo XVII — Evaluación de Actividad Complementaria | El alumno llena/descarga la plantilla prellenada en el sistema, recaba calificación, firma y sello de la empresa, y sube el PDF escaneado. |
 | **PP** | `CT` | Carta / Oficio de Terminación de Prácticas | En hoja membretada de la empresa con firma y sello; el alumno la sube escaneada. |

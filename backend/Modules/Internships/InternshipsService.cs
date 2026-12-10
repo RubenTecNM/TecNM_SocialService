@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
+using TecNM.Api.Core.Storage;
 using TecNM.Api.Modules.Expedients;
 using TecNM.Api.Modules.Expedients.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +22,8 @@ public sealed class InternshipsService(
     DocumentSeriesService documentSeriesService,
     ImssEligibilityService imss,
     TemplateCatalog templates,
+    IFileStorage storage,
+    TimeProvider timeProvider,
     IRealtimeNotifier? realtime = null)
 {
     private readonly IRealtimeNotifier _realtime = realtime ?? NullRealtimeNotifier.Instance;
@@ -435,7 +441,7 @@ public sealed class InternshipsService(
 
         var previous = entity.Status;
         entity.Status = "approved";
-        entity.PresentationLetterDate ??= DateOnly.FromDateTime(DateTime.UtcNow);
+        entity.PresentationLetterDate ??= ImssEligibilityService.Today(timeProvider);
         if (!string.IsNullOrWhiteSpace(request.Observations))
         {
             entity.Observations = request.Observations.Trim();
@@ -449,9 +455,14 @@ public sealed class InternshipsService(
         }
 
         AddStatusLog(entity.Id, previous, "approved", $"Solicitud aprobada y Carta de Presentación emitida ({entity.PresentationLetterFolio})");
-        await dbContext.SaveChangesAsync(cancellationToken);
+        var issuedPath = await PreparePresentationLetterAsync(entity, cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await operation.CommitAsync(cancellationToken);
+        }
+        catch { storage.TryDelete(issuedPath); throw; }
 
-        await operation.CommitAsync(cancellationToken);
         await _realtime.NotifyTramiteUpdatedAsync(
             entity.StudentId,
             "internship",
@@ -490,8 +501,13 @@ public sealed class InternshipsService(
                 cancellationToken);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await operation.CommitAsync(cancellationToken);
+        var issuedPath = await PreparePresentationLetterAsync(entity, cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await operation.CommitAsync(cancellationToken);
+        }
+        catch { storage.TryDelete(issuedPath); throw; }
         await _realtime.NotifyTramiteUpdatedAsync(
             entity.StudentId,
             "internship",
@@ -505,6 +521,136 @@ public sealed class InternshipsService(
             currentUser.Id,
             cancellationToken);
         return await GetByIdAsync(entity.Id, cancellationToken);
+    }
+
+    public async Task<Dictionary<string, object?>> BuildPresentationLetterTemplateDataAsync(
+        long id,
+        CancellationToken ct = default)
+    {
+        var entity = await BuildDetailQuery()
+            .AsNoTracking()
+            .SingleOrDefaultAsync(i => i.Id == id, ct)
+            ?? throw new NotFoundException("internships.not_found", $"Trámite de Prácticas Profesionales #{id} no encontrado.");
+        EnsureCanViewTramite(entity);
+        return await BuildPresentationLetterTemplateDataInternalAsync(entity, ct);
+    }
+
+    private async Task<Dictionary<string, object?>> BuildPresentationLetterTemplateDataInternalAsync(
+        Internship entity,
+        CancellationToken ct)
+    {
+        var student = entity.Student ?? await dbContext.Students
+            .Include(s => s.Career)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == entity.StudentId, ct)
+            ?? throw new NotFoundException("students.not_found", "Estudiante no encontrado para emitir la Carta de Presentación.");
+
+        var company = entity.Company ?? (entity.CompanyId.HasValue
+            ? await dbContext.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.Id == entity.CompanyId.Value, ct)
+            : null);
+        var supervisor = entity.Supervisor ?? (entity.SupervisorId.HasValue
+            ? await dbContext.CompanySupervisors.AsNoTracking().SingleOrDefaultAsync(s => s.Id == entity.SupervisorId.Value, ct)
+            : null);
+
+        var authority = await dbContext.InstitutionalAuthorities
+            .AsNoTracking()
+            .Where(a => a.IsActive && a.RoleKey == "outreach_division_head")
+            .FirstOrDefaultAsync(ct);
+
+        var esMx = CultureInfo.GetCultureInfo("es-MX");
+        var issueDate = entity.PresentationLetterDate ?? ImssEligibilityService.Today(timeProvider);
+        var formattedDate = $"{issueDate.Day:00}/{issueDate.ToString("MMMM", esMx).ToLower(esMx)}/{issueDate.Year}";
+        var studentNameUpper = string.Join(" ", new[] { student.FirstSurname, student.SecondSurname, student.FirstName }
+            .Where(s => !string.IsNullOrWhiteSpace(s)))
+            .ToUpper(esMx);
+        var careerName = string.IsNullOrWhiteSpace(student.Career?.Name) ? "Ingeniería" : student.Career.Name.Trim();
+
+        var recipientLines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(supervisor?.FullName))
+            recipientLines.Add($"**{supervisor.FullName.Trim().ToUpper(esMx)}**");
+        if (!string.IsNullOrWhiteSpace(supervisor?.Position))
+            recipientLines.Add($"**{supervisor.Position.Trim().ToUpper(esMx)}**");
+        if (!string.IsNullOrWhiteSpace(company?.Name))
+            recipientLines.Add($"**{company.Name.Trim().ToUpper(esMx)}**");
+        var recipientBlock = recipientLines.Count > 0
+            ? string.Join("\n", recipientLines)
+            : "A QUIEN CORRESPONDA.";
+
+        var periodClause = entity.StartDate.HasValue && entity.EndDate.HasValue
+            ? $" durante el periodo comprendido del **{entity.StartDate.Value:dd/MM/yyyy}** al **{entity.EndDate.Value:dd/MM/yyyy}**"
+            : string.Empty;
+        var hoursText = entity.RequiredHours > 0 ? entity.RequiredHours : 200;
+
+        return new Dictionary<string, object?>
+        {
+            ["letterDate"] = $"Monclova, Coahuila, {formattedDate}",
+            ["letterFolio"] = $"No. De Oficio: {entity.PresentationLetterFolio ?? "PENDIENTE"}",
+            ["letterSubject"] = "**Asunto:** Carta de Presentación",
+            ["recipientBlock"] = recipientBlock,
+            ["letterBody"] =
+                $"Por medio de este conducto presentamos a sus finas atenciones al (la) **{studentNameUpper.Trim()}** número de control escolar **{student.ControlNumber.Trim()}** estudiante de la carrera de **{careerName}** es quien desea realizar sus **Prácticas Profesionales** en la empresa o institución a su digno cargo, cubriendo un total de **{hoursText} horas**{periodClause}.\n\n" +
+                "Es importante hacer de su conocimiento que según los archivos de Servicios Escolares, todos los alumnos que se encuentran inscritos en esta institución cuentan con un seguro contra accidentes.\n\n" +
+                "Así mismo, solicitamos la carta de aceptación sea enviada de manera digital a arturo.martinez@monclova.tecnm.mx\n\n" +
+                "Agradeciendo las atenciones que brinden al portador de la presente, me despido de usted.",
+            ["authorityInitials"] = string.IsNullOrWhiteSpace(authority?.SignatureInitials)
+                ? null
+                : $"*{authority.SignatureInitials.Trim().ToUpperInvariant()}"
+        };
+    }
+
+    private async Task<string> PreparePresentationLetterAsync(Internship entity, CancellationToken ct)
+    {
+        var student = await dbContext.Students
+            .Include(s => s.Career)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == entity.StudentId, ct)
+            ?? throw new NotFoundException("students.not_found", "Estudiante no encontrado para emitir la Carta de Presentación.");
+
+        var letterData = await BuildPresentationLetterTemplateDataInternalAsync(entity, ct);
+        var bytes = await templates.ResolveAsync("pp-presentation-letter", entity.Id, letterData, ct);
+
+        await using var stream = new MemoryStream(bytes);
+        var file = new FormFile(stream, 0, bytes.Length, "file", $"CartaPresentacion_PP_{student.ControlNumber}.pdf");
+        var path = await storage.SavePdfAsync(file, $"{entity.StudentId}/internship", cancellationToken: ct);
+
+        var existing = await dbContext.ExpedientDocuments
+            .Where(d => d.TramiteType == "internship" && d.TramiteId == entity.Id && d.DocumentCode == "CP" && d.DeletedAt == null)
+            .OrderByDescending(d => d.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (existing is not null)
+        {
+            existing.StoragePath = path;
+            existing.OriginalFileName = $"CartaPresentacion_PP_{student.ControlNumber}.pdf";
+            existing.FileSizeBytes = bytes.Length;
+            existing.ContentSha256 = Convert.ToHexString(SHA256.HashData(bytes));
+            existing.TemplateVersion = "pp-presentation-letter";
+            existing.Status = "approved";
+            existing.Origin = "system";
+            existing.ReviewedBy = currentUser.Id;
+            existing.ReviewedAt = DateTimeOffset.UtcNow;
+        }
+        else
+        {
+            dbContext.ExpedientDocuments.Add(new ExpedientDocument
+            {
+                StudentId = entity.StudentId,
+                TramiteType = "internship",
+                TramiteId = entity.Id,
+                DocumentCode = "CP",
+                Origin = "system",
+                Status = "approved",
+                StoragePath = path,
+                OriginalFileName = $"CartaPresentacion_PP_{student.ControlNumber}.pdf",
+                FileSizeBytes = bytes.Length,
+                ContentSha256 = Convert.ToHexString(SHA256.HashData(bytes)),
+                TemplateVersion = "pp-presentation-letter",
+                ReviewedBy = currentUser.Id,
+                ReviewedAt = DateTimeOffset.UtcNow
+            });
+        }
+
+        return path;
     }
 
     public async Task<InternshipDetailResponse> RegisterAcceptanceAsync(
@@ -1578,7 +1724,7 @@ public sealed class InternshipsService(
             new("imss_uploaded", "Constancia de Vigencia de Derechos IMSS",
                 student.HasValidImss || !string.IsNullOrWhiteSpace(student.ImssValidityFileUrl),
                 student.HasValidImss ? "Validada" : (!string.IsNullOrWhiteSpace(student.ImssValidityFileUrl) ? "Subida (en revisión)" : "Pendiente")),
-            new("presentation_letter", "Carta de Presentación emitida (Oficio No. EJ26/PR...)",
+            new("presentation_letter", "Carta de Presentación emitida (Oficio No. PP_CP...)",
                 !string.IsNullOrWhiteSpace(i.PresentationLetterFolio) || i.PresentationLetterDate.HasValue || approvedCodes.Contains("CP"),
                 i.PresentationLetterFolio ?? "Se genera al aprobar solicitud"),
             new("document_CA", "Oficio de Aceptación (hoja membretada, firma y sello -> arturo.martinez@monclova.tecnm.mx)",

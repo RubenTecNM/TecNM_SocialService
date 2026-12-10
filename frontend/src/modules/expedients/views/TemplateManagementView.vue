@@ -75,7 +75,9 @@ const labels: Record<string, string> = {
   'ss-activity': 'Evaluación de actividades',
   'ss-acceptance-example': 'Ejemplo de Carta de Aceptación',
   'ss-individual-act': 'Acta Individual',
+  'ss-presentation-letter': 'Carta de Presentación (Servicio Social)',
   'pp-evaluation': 'Evaluación de Prácticas Profesionales',
+  'pp-presentation-letter': 'Carta de Presentación (Prácticas Profesionales)',
   studentFullName: 'Nombre completo',
   studentFirstName: 'Nombre(s)',
   studentFirstSurname: 'Primer apellido',
@@ -120,6 +122,12 @@ const labels: Record<string, string> = {
   actDate: 'Fecha del acta',
   outreachAuthority: 'Autoridad de Vinculación',
   directorAuthority: 'Dirección General',
+  letterDate: 'Fecha del oficio',
+  letterFolio: 'Número de oficio',
+  letterSubject: 'Asunto',
+  recipientBlock: 'Destinatario',
+  letterBody: 'Cuerpo de la carta',
+  authorityInitials: 'Iniciales de archivo',
 }
 
 const templateMeta: Record<string, { code: string; desc: string }> = {
@@ -159,9 +167,17 @@ const templateMeta: Record<string, { code: string; desc: string }> = {
     code: 'ACTA OFICIAL',
     desc: 'Acta Individual emitida por Vinculación al liberar el Servicio Social.',
   },
+  'ss-presentation-letter': {
+    code: 'OFICIO CP',
+    desc: 'Carta de Presentación oficial emitida por Vinculación al aprobar el Servicio Social.',
+  },
   'pp-evaluation': {
     code: 'ANEXO XVII',
     desc: 'Evaluación de Productividad Laboral para Prácticas Profesionales.',
+  },
+  'pp-presentation-letter': {
+    code: 'OFICIO CP',
+    desc: 'Carta de Presentación oficial emitida por Vinculación al aprobar Prácticas Profesionales.',
   },
 }
 
@@ -1079,6 +1095,7 @@ onMounted(() => action(list))
                           >
                             <option value="left">Izquierda</option>
                             <option value="center">Centro</option>
+                            <option value="right">Derecha</option>
                             <option v-if="!field.rows" value="justify">Justificada</option>
                           </select>
                         </div>

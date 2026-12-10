@@ -19,7 +19,7 @@
 1. **Solicitud de Carta de Presentación (Automatización del Microsoft Forms en `docs/sources/practicas-profesionales/forms`):**
    - El alumno confirma/llena sus datos personales y escolares del Forms (**Matrícula, Nombre Completo, Carrera, Semestre 1–15, Turno Matutino/Nocturno, Teléfono de contacto y Correo electrónico INSTITUCIONAL**) y adjunta su **Constancia de Vigencia de Derechos del IMSS** (PDF).
    - No es obligatorio indicar empresa ni fechas en este primer paso (en la operación real el alumno solicita primero su Carta de Presentación `CP` para llevarla a la empresa).
-   - Vinculación aprueba la solicitud y el sistema genera automáticamente la **Carta de Presentación (`CP`)** mediante plantilla con su folio (`Oficio No. EJ26/PR...`), marcando `C.P. = SI` en los estadísticos.
+   - Vinculación aprueba la solicitud y el sistema genera automáticamente la **Carta de Presentación (`CP`)** en PDF oficial mediante la plantilla administrable `pp-presentation-letter` con su folio (`PP_CP{SEQ:4}/{DD}/{MM}/{YYYY}`), marcando `C.P. = SI` en los estadísticos.
 2. **Oficio de Aceptación (`CA`):**
    - La empresa envía el **Oficio de Aceptación** en hoja membretada con firma y sello al correo `arturo.martinez@monclova.tecnm.mx` y el alumno (o personal de Vinculación) sube el PDF (`CA`) al expediente, registrando/confirmando la empresa, el responsable, el sector y las fechas de inicio y término.
 3. **Evaluación (`EV`) y Oficio de Terminación (`CT`):**
@@ -183,8 +183,8 @@ interface InternshipEvaluation extends InternshipEvaluationRequest {
 | `GET /api/internships/{id}` | Todos (propio) | — | — | `200 InternshipDetail` | `404` |
 | `POST /api/internships` | student, staff | `CreateInternshipRequest` | Actualiza contacto/semestre/turno del alumno y crea trámite en `requested` | `201` | `400`, `422` |
 | `PUT /api/internships/{id}` | student (`requested`), staff (no terminal) | `CreateInternshipRequest` | Actualiza datos del trámite | `200` | `409`, `422` |
-| `POST .../{id}/approve` | staff | `{ observations }` | `requested → approved`, genera folio atómico `internship_presentation_letter` (`Oficio No. EJ26/PR...`) y fija `presentationLetterDate` | `200` | `409` |
-| `POST .../{id}/presentation-letter` | staff | `{ presentationLetterDate }` | Emite o actualiza fecha/folio de `CP` | `200` | `409` |
+| `POST .../{id}/approve` | staff | `{ observations }` | `requested → approved`, genera folio atómico `internship_presentation_letter` (`PP_CP{SEQ:4}/{DD}/{MM}/{YYYY}`), fija `presentationLetterDate` y persiste el PDF oficial `CP` | `200` | `409` |
+| `POST .../{id}/presentation-letter` | staff | `{ presentationLetterDate }` | Emite o actualiza fecha/folio de `CP` y regenera el PDF oficial `CP` | `200` | `409` |
 | `POST .../{id}/acceptance` | student, staff | `RegisterInternshipAcceptanceRequest` | Guarda empresa/supervisor/fechas; si lo ejecuta staff (o al aprobar doc `CA`), pasa `approved → active` | `200` | `409`, `422` |
 | `PUT .../{id}/evaluation` | **student**, staff | `InternshipEvaluationRequest` | Guarda datos de Anexo XVII para imprimir el formato lleno y pedir firma y sello | `200 InternshipEvaluation` | `400` |
 | `PATCH .../{id}/expedient` | staff | `{ isExpedientComplete, originalTerminationLetterReceived, observations }` | — | `200` | `400` |
@@ -194,6 +194,7 @@ interface InternshipEvaluation extends InternshipEvaluationRequest {
 | `POST .../{id}/cancel` | staff; student en `requested` | `{ reason }` | no terminal → `cancelled` | `200` | `409` |
 | `POST .../{id}/non-compliance` | staff | `{ category, description }` | → `non_compliant` (+ PNC) | `200` | `409` |
 | `GET .../{id}/history` | Todos (propio) | — | — | `200 StatusLogItem[]` | `404` |
+| `GET .../{id}/pdf/{document}` | staff, student | `presentation_letter`, `evaluation` | Descarga PDF oficial generado desde el catálogo de plantillas (`pp-presentation-letter`, `pp-evaluation`) | `200 application/pdf` | `409 template_unavailable` |
 | `GET .../{id}/print-data/{document}` | staff, student | `presentation_letter`, `evaluation`, `release_certificate` | — | `200` objeto plano con datos + autoridades + folio | `409 not_available` |
 
 Prefijo de `code`: `internships.`.
@@ -212,7 +213,7 @@ Prefijo de `code`: `internships.`.
 | Clave | Documento / Hito | Columna en hoja `PRÁCTICAS` |
 | --- | --- | --- |
 | `imss_uploaded` | Constancia de Vigencia de Derechos IMSS | Requisito del Forms |
-| `presentation_letter` | Carta de Presentación emitida (`Oficio No. EJ26/PR...`) | `C.P.` (`O`) |
+| `presentation_letter` | Carta de Presentación emitida (`PP_CP...`) | `C.P.` (`O`) |
 | `document_CA` | Oficio de Aceptación (hoja membretada, firma y sello) | `C.A.` (`P`) |
 | `document_EV` | Anexo XVII — Evaluación de la empresa firmada y sellada | `Ev.` (`R`) |
 | `document_CT` | Oficio de Terminación (hoja membretada, firma y sello) | `C.T.` (`S`) |

@@ -1436,5 +1436,225 @@
         "alignment": "center"
       }
     ]
+  },
+  "ss-presentation-letter": {
+    "file": "templates/ss-presentation-letter.pdf",
+    "version": "1",
+    "font": "Arial",
+    "sha256": "a383135e86a178f489b9df88b28ae90bc2bea06f5f648047955d3a90e2bd30c8",
+    "pages": 1,
+    "pageSizes": [
+      {
+        "width": 612.0,
+        "height": 792.0
+      }
+    ],
+    "fields": [
+      {
+        "key": "letterDate",
+        "x": 280,
+        "y": 145,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "letterFolio",
+        "x": 280,
+        "y": 159,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "letterSubject",
+        "x": 280,
+        "y": 173,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "recipientBlock",
+        "x": 62,
+        "y": 204,
+        "width": 488,
+        "height": 42,
+        "fontSize": 10,
+        "minFontSize": 8,
+        "alignment": "left"
+      },
+      {
+        "key": "letterBody",
+        "x": 62,
+        "y": 254,
+        "width": 488,
+        "height": 186,
+        "fontSize": 10,
+        "minFontSize": 8,
+        "alignment": "justify"
+      },
+      {
+        "key": "authorityInitials",
+        "x": 62,
+        "y": 590,
+        "width": 120,
+        "height": 12,
+        "fontSize": 7,
+        "minFontSize": 6,
+        "alignment": "left",
+        "optional": true
+      }
+    ],
+    "authorityFields": [
+      {
+        "role": "social_service_head",
+        "part": "name",
+        "placement": {
+          "key": "social_service_head.name",
+          "x": 62.0,
+          "y": 530.0,
+          "width": 320.0,
+          "height": 16.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      },
+      {
+        "role": "social_service_head",
+        "part": "position",
+        "placement": {
+          "key": "social_service_head.position",
+          "x": 62.0,
+          "y": 544.0,
+          "width": 360.0,
+          "height": 28.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      }
+    ]
+  },
+  "pp-presentation-letter": {
+    "file": "templates/pp-presentation-letter.pdf",
+    "version": "1",
+    "font": "Arial",
+    "sha256": "a383135e86a178f489b9df88b28ae90bc2bea06f5f648047955d3a90e2bd30c8",
+    "pages": 1,
+    "pageSizes": [
+      {
+        "width": 612.0,
+        "height": 792.0
+      }
+    ],
+    "fields": [
+      {
+        "key": "letterDate",
+        "x": 280,
+        "y": 145,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "letterFolio",
+        "x": 280,
+        "y": 159,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "letterSubject",
+        "x": 280,
+        "y": 173,
+        "width": 270,
+        "height": 14,
+        "fontSize": 9.8,
+        "minFontSize": 8,
+        "alignment": "right"
+      },
+      {
+        "key": "recipientBlock",
+        "x": 62,
+        "y": 204,
+        "width": 488,
+        "height": 42,
+        "fontSize": 10,
+        "minFontSize": 8,
+        "alignment": "left"
+      },
+      {
+        "key": "letterBody",
+        "x": 62,
+        "y": 254,
+        "width": 488,
+        "height": 186,
+        "fontSize": 10,
+        "minFontSize": 8,
+        "alignment": "justify"
+      },
+      {
+        "key": "authorityInitials",
+        "x": 62,
+        "y": 590,
+        "width": 120,
+        "height": 12,
+        "fontSize": 7,
+        "minFontSize": 6,
+        "alignment": "left",
+        "optional": true
+      }
+    ],
+    "authorityFields": [
+      {
+        "role": "outreach_division_head",
+        "part": "name",
+        "placement": {
+          "key": "outreach_division_head.name",
+          "x": 62.0,
+          "y": 530.0,
+          "width": 320.0,
+          "height": 16.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      },
+      {
+        "role": "outreach_division_head",
+        "part": "position",
+        "placement": {
+          "key": "outreach_division_head.position",
+          "x": 62.0,
+          "y": 544.0,
+          "width": 360.0,
+          "height": 28.0,
+          "fontSize": 10.0,
+          "minFontSize": 8.0,
+          "page": 0,
+          "alignment": "left",
+          "bold": true
+        }
+      }
+    ]
   }
 }

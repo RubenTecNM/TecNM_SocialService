@@ -35,7 +35,17 @@ internal static class TemplateSamples
                 : "Se hace constar que María José Muñoz Peña realizó su Servicio Social y cubrió 480 horas.",
             ["actDate"] = "Se expide en Monclova, Coahuila, a 30 de septiembre de 2026.",
             ["outreachAuthority"] = "M.I. Ana Gómez Díaz\nJefa de División de Gestión Tecnológica y Vinculación",
-            ["directorAuthority"] = "Juan Pérez Muñoz\nDirector General"
+            ["directorAuthority"] = "Juan Pérez Muñoz\nDirector General",
+            ["letterDate"] = "Monclova, Coahuila, 17/septiembre/2026",
+            ["letterFolio"] = longSample ? "No. De Oficio: PP_CP0405/17/09/2026" : "No. De Oficio: SS_CP0405/17/09/2026",
+            ["letterSubject"] = "**Asunto:** Carta de Presentación",
+            ["recipientBlock"] = longSample
+                ? "**ING. JUAN PÉREZ LÓPEZ**\n**GERENTE DE RECURSOS HUMANOS**\n**ALTOS HORNOS Y MANUFACTURAS DEL NORTE S.A. DE C.V.**"
+                : "A QUIEN CORRESPONDA.",
+            ["letterBody"] = longSample
+                ? "Por medio de este conducto presentamos a sus finas atenciones al (la) **MARÍA GUADALUPE MUÑOZ DE LA PEÑA** número de control escolar **I23050001** estudiante de la carrera de **Ingeniería en Tecnologías de la Información y Comunicaciones** es quien desea realizar sus **Prácticas Profesionales** en la empresa o institución a su digno cargo, cubriendo un total de **200 horas** durante el periodo comprendido del **01/08/2026** al **30/11/2026**.\n\nEs importante hacer de su conocimiento que según los archivos de Servicios Escolares, todos los alumnos que se encuentran inscritos en esta institución cuentan con un seguro contra accidentes.\n\nAsí mismo, solicitamos la carta de aceptación sea enviada de manera digital a arturo.martinez@monclova.tecnm.mx\n\nAgradeciendo las atenciones que brinden al portador de la presente, me despido de usted."
+                : "Por medio de este conducto presentamos a sus finas atenciones al (la) **MARÍA JOSÉ MUÑOZ PEÑA** número de control escolar **I23050001** estudiante de la carrera de **Ingeniería Informática** es quien desea realizar el **Servicio Social** en la dependencia, cubriendo un total de 480 horas, en un tiempo no menor a 6 meses a partir de la fecha.\n\nEs importante hacer de su conocimiento que según los archivos de Servicios Escolares, todos los alumnos que se encuentran inscritos en esta institución cuentan con un seguro contra accidentes.\n\nAsí mismo, solicitamos la carta de aceptación sea enviada de manera digital a vinculacion@monclova.tecnm.mx\n\nAgradeciendo las atenciones que brinden al portador de la presente, me despido de usted.",
+            ["authorityInitials"] = "*RMR"
         };
     }
 }

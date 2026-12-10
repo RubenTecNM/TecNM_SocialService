@@ -18,7 +18,7 @@ function escapeHtml(value: unknown): string {
 export function openPrintableDocument(data: Record<string, any>): void {
   const title = data.anexo || 'Formato Oficial TecNM — Servicio Social y Prácticas Profesionales'
   const docType = String(data.documentType || '')
-  if (docType !== 'release_certificate' && !(docType === 'presentation_letter' && 'creditsAwarded' in data)) {
+  if (docType !== 'release_certificate') {
     throw new Error('Este formato requiere descarga desde su plantilla PDF oficial.')
   }
   const authorities = data.authorities || {}
@@ -33,50 +33,7 @@ export function openPrintableDocument(data: Record<string, any>): void {
     position: 'Encargado de la Oficina de Servicio Social',
   }
 
-  let bodyHtml = ''
-
-  if (docType === 'presentation_letter') {
-    const isPP = String(data.folio || data.presentationLetterFolio || '').includes('PR')
-    const folioText = data.folio || data.presentationLetterFolio || 'PENDIENTE'
-    bodyHtml = `
-      <div style="text-align:right; margin-bottom:18px;">
-        <strong>ASUNTO:</strong> Carta de Presentación de ${isPP ? 'Prácticas Profesionales' : 'Servicio Social'}<br/>
-        <strong>OFICIO No.:</strong> ${escapeHtml(folioText)}<br/>
-        <strong>FECHA:</strong> Monclova, Coahuila a ${escapeHtml(data.issueDate || data.presentationLetterDate || new Date().toISOString().slice(0, 10))}
-      </div>
-      <div style="margin-bottom:18px;">
-        <strong>${escapeHtml(data.supervisorFullName || 'A QUIEN CORRESPONDA')}</strong><br/>
-        <strong>${escapeHtml(data.supervisorPosition || 'PRESENTE')}</strong><br/>
-        <strong>${escapeHtml(data.companyName || 'DEPENDENCIA / EMPRESA RECEPTORA')}</strong>
-      </div>
-      <p style="text-align:justify; line-height:1.6;">
-        Por medio de la presente me permito presentar a usted al(la) C. <strong>${escapeHtml(data.studentFullName)}</strong>,
-        con número de control <strong>${escapeHtml(data.studentControlNumber)}</strong>, alumno(a) regular de
-        <strong>${escapeHtml(data.studentSemester)}°</strong> semestre de la carrera de
-        <strong>${escapeHtml(data.careerName)}</strong>, quien desea realizar su
-        <strong>${isPP ? 'PRÁCTICA PROFESIONAL (PRODUCTIVIDAD LABORAL)' : 'SERVICIO SOCIAL'}</strong> en esa importante institución a su digno cargo,
-        cubriendo un total de <strong>${escapeHtml(data.requiredHours || 480)} horas</strong> durante el periodo
-        comprendido del <strong>${escapeHtml(data.startDate || '____')}</strong> al <strong>${escapeHtml(data.endDate || '____')}</strong>.
-      </p>
-      <p style="text-align:justify; line-height:1.6;">
-        Asimismo, hacemos constar que el(la) estudiante cuenta con afiliación médica vigente ante el Instituto Mexicano del Seguro Social (IMSS).
-        Agradeciendo de antemano las atenciones brindadas al portador de la presente, quedo de usted.
-      </p>
-      <div class="signatures-grid" style="margin-top:65px;">
-        <div class="sig-box">
-          <div class="sig-line"></div>
-          <strong>${escapeHtml(outreachHead.title)} ${escapeHtml(outreachHead.fullName)}</strong><br/>
-          <span>${escapeHtml(outreachHead.position)}</span>
-        </div>
-        <div class="sig-box">
-          <div class="sig-line"></div>
-          <strong>SELLO DE LA INSTITUCIÓN</strong><br/>
-          <span>Instituto Tecnológico Superior de Monclova</span>
-        </div>
-      </div>
-    `
-  } else {
-    bodyHtml = `
+  const bodyHtml = `
       <table class="info-table">
         <tr><th>Estudiante:</th><td>${escapeHtml(data.studentFullName)}</td><th>No. Control:</th><td>${escapeHtml(data.studentControlNumber)}</td></tr>
         <tr><th>Carrera:</th><td>${escapeHtml(data.careerName)}</td><th>Semestre:</th><td>${escapeHtml(data.studentSemester)}°</td></tr>
@@ -104,7 +61,6 @@ export function openPrintableDocument(data: Record<string, any>): void {
         </div>
       </div>
     `
-  }
 
   const win = window.open('', '_blank', 'width=920,height=800')
   if (!win) {

@@ -188,7 +188,7 @@ public partial class DocumentSeriesService(TecNMDbContext dbContext, TimeProvide
     private static (string Prefix, string Pattern) GetDefaultSeriesSpec(string documentType) => documentType switch
     {
         "social_service_presentation_letter" => ("SS_CP", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
-        "internship_presentation_letter" => ("PR", "EJ26/{PREFIX}{SEQ:3}"),
+        "internship_presentation_letter" => ("PP_CP", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
         "social_service_release_certificate" => ("SSC", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
         "internship_release_certificate" => ("PPC", "{PREFIX}{SEQ:4}/{DD}/{MM}/{YYYY}"),
         "school_services_act" => ("DGTV", "{PREFIX}{SEQ:3}/{DD}-{MM}-{YYYY}"),

@@ -30,6 +30,46 @@ public sealed class PresentationLetterPdfGenerator(IWebHostEnvironment environme
 
     private string BrandingRoot => Path.Combine(DocumentsRoot, "branding");
 
+    public byte[] GenerateBaseTemplate(bool includeLogos)
+    {
+        using var document = new PdfDocument();
+        document.Info.Title = "Plantilla Oficial — Carta de Presentación TecNM Monclova";
+        document.Info.Author = "Instituto Tecnológico Superior de Monclova";
+
+        var page = document.AddPage();
+        page.Size = PageSize.Letter; // 612 x 792 pt
+
+        using (var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
+        {
+            DrawWatermark(gfx);
+            if (includeLogos) DrawHeaderLogos(gfx);
+
+            var motto = configuration["Documents:AnnualMotto"];
+            if (string.IsNullOrWhiteSpace(motto)) motto = DefaultMotto;
+
+            var mottoFont = new XFont(FontFamily, 10, XFontStyleEx.Italic);
+            var instituteFont = new XFont(FontFamily, 12.5, XFontStyleEx.Bold);
+            var mottoBrush = new XSolidBrush(XColor.FromArgb(65, 72, 82));
+
+            DrawCentered(gfx, motto, mottoFont, mottoBrush, 0, 612, 106);
+            DrawCentered(gfx, "INSTITUTO TECNOLÓGICO SUPERIOR DE MONCLOVA", instituteFont, XBrushes.Black, 0, 612, 124);
+
+            const double leftMargin = 62;
+            const double sigTopY = 456;
+            gfx.DrawString("A T E N T A M E N T E", new XFont(FontFamily, 10, XFontStyleEx.Regular), XBrushes.Black, new XPoint(leftMargin, sigTopY));
+            gfx.DrawString("Excelencia en Educación Tecnológica®", new XFont(FontFamily, 8.5, XFontStyleEx.Regular), XBrushes.Black, new XPoint(leftMargin, sigTopY + 13));
+            // Espacio reservado para firma autógrafa o futura firma/sello digital: [474 .. 530]
+            gfx.DrawString("ccp. Archivo", new XFont(FontFamily, 8, XFontStyleEx.Regular), XBrushes.Black, new XPoint(leftMargin, 586));
+
+            if (includeLogos) DrawFooterBadges(gfx);
+            DrawFooterAddress(gfx);
+        }
+
+        using var output = new MemoryStream();
+        document.Save(output, false);
+        return output.ToArray();
+    }
+
     public byte[] Generate(PresentationLetterData data)
     {
         using var document = new PdfDocument();
@@ -200,6 +240,12 @@ public sealed class PresentationLetterPdfGenerator(IWebHostEnvironment environme
 
     private void DrawFooter(XGraphics gfx)
     {
+        DrawFooterBadges(gfx);
+        DrawFooterAddress(gfx);
+    }
+
+    private void DrawFooterBadges(XGraphics gfx)
+    {
         // Franja izquierda de certificaciones (logos limpios existentes en branding/)
         (string File, double X, double W)[] badges =
         [
@@ -217,7 +263,10 @@ public sealed class PresentationLetterPdfGenerator(IWebHostEnvironment environme
         {
             DrawContainedImage(gfx, Path.Combine(BrandingRoot, badge.File), badge.X, 668, badge.W, 38);
         }
+    }
 
+    private static void DrawFooterAddress(XGraphics gfx)
+    {
         // Dirección institucional debajo de certificaciones
         var addrFont = new XFont(FontFamily, 7.6, XFontStyleEx.Regular);
         var addrBrush = new XSolidBrush(XColor.FromArgb(45, 50, 58));

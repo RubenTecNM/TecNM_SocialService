@@ -69,18 +69,24 @@ public sealed class OfficialPdfService(IWebHostEnvironment environment, IConfigu
                     DrawRows(graphics, definition.Font, field, value, data, size, minimum);
                     continue;
                 }
+                if (value.Contains("**", StringComparison.Ordinal))
+                {
+                    DrawRichField(graphics, definition.Font, field, value, size, minimum);
+                    continue;
+                }
+                var baseStyle = field.Bold ? XFontStyleEx.Bold : XFontStyleEx.Regular;
                 XFont font;
                 string[] lines;
                 while (true)
                 {
-                    font = new XFont(definition.Font, size);
+                    font = new XFont(definition.Font, size, baseStyle);
                     lines = Wrap(value, graphics, font, field.Width);
                     if (lines.All(l => graphics.MeasureString(l, font).Width <= field.Width) && lines.Length * size * 1.2 <= field.Height) break;
                     if (size <= minimum) throw Overflow(field.Key);
                     size = Math.Max(minimum, size - 0.5);
                 }
                 for (var i = 0; i < lines.Length; i++)
-                    {
+                {
                     var line = lines[i];
                     var x = AlignedX(field.Alignment, field.X, field.Width, graphics, font, line);
                     var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -306,9 +312,182 @@ public sealed class OfficialPdfService(IWebHostEnvironment environment, IConfigu
         return lines.ToArray();
     }
 
+    private static void DrawRichField(XGraphics graphics, string family, Field field, string value, double size, double minimum)
+    {
+        var paragraphs = ParseRichParagraphs(value, field.Bold);
+        while (true)
+        {
+            var regular = new XFont(family, size, XFontStyleEx.Regular);
+            var bold = new XFont(family, size, XFontStyleEx.Bold);
+            var lineHeight = size * 1.42;
+            var paragraphGap = size * 0.9;
+            var spaceWidth = graphics.MeasureString(" ", regular).Width;
+
+            if (TryLayoutRich(paragraphs, graphics, regular, bold, spaceWidth, field.Width, lineHeight, paragraphGap, out var laidOut, out var totalHeight)
+                && totalHeight <= field.Height)
+            {
+                var y = field.Y + size;
+                foreach (var item in laidOut)
+                {
+                    if (item.IsParagraphBreak)
+                    {
+                        y += paragraphGap;
+                        continue;
+                    }
+                    var line = item.Words;
+                    var totalWordsWidth = line.Sum(w => w.Width);
+                    var totalLineWidth = totalWordsWidth + spaceWidth * Math.Max(0, line.Count - 1);
+                    if (field.Alignment == "justify" && !item.IsLastLineOfParagraph && line.Count > 1)
+                    {
+                        var gap = (field.Width - totalWordsWidth) / (line.Count - 1);
+                        var cursorX = field.X;
+                        foreach (var word in line)
+                        {
+                            DrawRichWord(graphics, word, regular, bold, cursorX, y);
+                            cursorX += word.Width + gap;
+                        }
+                    }
+                    else
+                    {
+                        var cursorX = field.Alignment switch
+                        {
+                            "center" => field.X + (field.Width - totalLineWidth) / 2,
+                            "right" => field.X + field.Width - totalLineWidth,
+                            _ => field.X
+                        };
+                        foreach (var word in line)
+                        {
+                            DrawRichWord(graphics, word, regular, bold, cursorX, y);
+                            cursorX += word.Width + spaceWidth;
+                        }
+                    }
+                    y += lineHeight;
+                }
+                return;
+            }
+
+            if (size <= minimum) throw Overflow(field.Key);
+            size = Math.Max(minimum, size - 0.5);
+        }
+    }
+
+    private sealed record RichSegment(string Text, bool Bold);
+    private sealed record RichWord(List<RichSegment> Segments, double Width);
+    private sealed record RichLine(List<RichWord> Words, bool IsLastLineOfParagraph, bool IsParagraphBreak);
+
+    private static List<List<List<RichSegment>>> ParseRichParagraphs(string value, bool defaultBold)
+    {
+        var result = new List<List<List<RichSegment>>>();
+        foreach (var rawParagraph in value.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (string.IsNullOrWhiteSpace(rawParagraph))
+            {
+                result.Add([]);
+                continue;
+            }
+            var words = new List<List<RichSegment>>();
+            var currentWord = new List<RichSegment>();
+            var isBold = defaultBold;
+            var parts = rawParagraph.Split("**", StringSplitOptions.None);
+            for (var p = 0; p < parts.Length; p++)
+            {
+                var part = parts[p];
+                var segStart = 0;
+                for (var i = 0; i <= part.Length; i++)
+                {
+                    if (i == part.Length || char.IsWhiteSpace(part[i]))
+                    {
+                        if (i > segStart)
+                            currentWord.Add(new RichSegment(part[segStart..i], isBold));
+                        if (i < part.Length && currentWord.Count > 0)
+                        {
+                            words.Add(currentWord);
+                            currentWord = [];
+                        }
+                        segStart = i + 1;
+                    }
+                }
+                if (p < parts.Length - 1) isBold = !isBold;
+            }
+            if (currentWord.Count > 0) words.Add(currentWord);
+            result.Add(words);
+        }
+        return result;
+    }
+
+    private static bool TryLayoutRich(
+        List<List<List<RichSegment>>> paragraphs,
+        XGraphics graphics,
+        XFont regular,
+        XFont bold,
+        double spaceWidth,
+        double maxWidth,
+        double lineHeight,
+        double paragraphGap,
+        out List<RichLine> laidOut,
+        out double totalHeight)
+    {
+        laidOut = [];
+        totalHeight = 0;
+        var hasContent = false;
+        foreach (var paragraph in paragraphs)
+        {
+            if (paragraph.Count == 0)
+            {
+                if (hasContent)
+                {
+                    laidOut.Add(new RichLine([], true, true));
+                    totalHeight += paragraphGap;
+                }
+                continue;
+            }
+            hasContent = true;
+            var lines = new List<List<RichWord>>();
+            var currentLine = new List<RichWord>();
+            double currentWidth = 0;
+            foreach (var rawWord in paragraph)
+            {
+                double wordWidth = 0;
+                foreach (var seg in rawWord)
+                    wordWidth += graphics.MeasureString(seg.Text, seg.Bold ? bold : regular).Width;
+                if (wordWidth > maxWidth) return false;
+                var added = currentLine.Count == 0 ? wordWidth : spaceWidth + wordWidth;
+                if (currentLine.Count > 0 && currentWidth + added > maxWidth)
+                {
+                    lines.Add(currentLine);
+                    currentLine = [new RichWord(rawWord, wordWidth)];
+                    currentWidth = wordWidth;
+                }
+                else
+                {
+                    currentLine.Add(new RichWord(rawWord, wordWidth));
+                    currentWidth += added;
+                }
+            }
+            if (currentLine.Count > 0) lines.Add(currentLine);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                laidOut.Add(new RichLine(lines[i], i == lines.Count - 1, false));
+                totalHeight += lineHeight;
+            }
+        }
+        return true;
+    }
+
+    private static void DrawRichWord(XGraphics graphics, RichWord word, XFont regular, XFont bold, double x, double y)
+    {
+        var cursorX = x;
+        foreach (var seg in word.Segments)
+        {
+            var f = seg.Bold ? bold : regular;
+            graphics.DrawString(seg.Text, f, XBrushes.Black, new XPoint(cursorX, y));
+            cursorX += graphics.MeasureString(seg.Text, f).Width;
+        }
+    }
+
     private static ConflictException Unavailable() => new("documents.template_unavailable", "La plantilla oficial aún no está disponible o no superó su verificación.");
     public sealed record TextRow(double X, double Width, double Baseline);
-    public sealed record Field(string Key, double X, double Y, double Width, double Height, double? FontSize = null, double? MinFontSize = null, int Page = 0, string? Format = null, string? MatchValue = null, bool Optional = false, string Alignment = "left", TextRow[]? Rows = null, string? FollowingKey = null);
+    public sealed record Field(string Key, double X, double Y, double Width, double Height, double? FontSize = null, double? MinFontSize = null, int Page = 0, string? Format = null, string? MatchValue = null, bool Optional = false, string Alignment = "left", TextRow[]? Rows = null, string? FollowingKey = null, bool Bold = false);
     public sealed record Stamp(string File, string Sha256, string AuthorityRoleKey, double X, double Y, double Width, double Height, double Opacity = 1, int Page = 0);
     public sealed record PageSize(double Width, double Height);
     private static double AlignedX(string alignment, double x, double width, XGraphics graphics, XFont font, string line) =>

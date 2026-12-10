@@ -47,7 +47,7 @@ Automatiza el formulario oficial de Microsoft Forms:
   - Folios emitidos (`presentationLetterFolio`, `releaseCertificateFolio`).
 - **Checklist de Documentos (`ExpedientChecklist.vue`):**
   1. **Carta de Presentación (`CP`):**
-     - Botón para descargar el PDF generado con folio oficial (`Oficio No. EJ26/PR...`) en cuanto el coordinador apruebe la solicitud.
+     - Botón para descargar el PDF generado con folio oficial (`PP_CP{SEQ:4}/{DD}/{MM}/{YYYY}`) en cuanto el coordinador apruebe la solicitud.
   2. **Oficio de Aceptación (`CA`):**
      - Alerta informativa: *"La empresa debe enviar el Oficio de Aceptación en hoja membretada, con firma y sello al correo: arturo.martinez@monclova.tecnm.mx"*.
      - Botón *"Registrar Empresa y Subir Oficio"*: Modal `RegisterAcceptanceModal.vue` donde el alumno captura el nombre de la empresa, supervisor, periodo (fecha inicio y fin, horario) y sube el PDF escaneado del oficio membretado.
@@ -64,7 +64,7 @@ Automatiza el formulario oficial de Microsoft Forms:
 
 ### 2.3 Detalle Administrativo para Vinculación (`/internships/:id`)
 - **Acciones Rápidas del Coordinador:**
-  - Si `requested`: Botón "Dictaminar y Emitir Carta de Presentación" que abre un modal (`UiDialog`) para capturar observaciones de coordinación y aprobar la solicitud (genera automáticamente el folio `EJ26/PR...` y fecha de oficio).
+  - Si `requested`: Botón "Dictaminar y Emitir Carta de Presentación" que abre un modal (`UiDialog`) para capturar observaciones de coordinación y aprobar la solicitud (genera automáticamente el folio `PP_CP...`, fecha de oficio y PDF oficial `CP`).
   - Si `approved`: Botón "Registrar / Validar Aceptación" (asigna empresa, supervisor y activa las prácticas al verificar el PDF `CA`).
   - Si `active`: Botón "Completar Prácticas" (verifica documentos `EV` y `CT` aprobados).
   - Si `completed_pending_review`: Botón "Liberar y Acreditar (PPC)" (asigna folio `PPC...`, marca expediente completo y acredita los 2 créditos).

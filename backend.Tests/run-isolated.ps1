@@ -46,6 +46,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Falló la migración SSO y rol default." }
     Get-Content database/migrations/20261205_restore_admin_role.sql -Raw | docker exec -i $containerName psql -U postgres -d document_checks -q -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) { throw "Falló la migración de restauración del rol admin." }
+    Get-Content database/migrations/20261209_pp_presentation_letter_folio.sql -Raw | docker exec -i $containerName psql -U postgres -d document_checks -q -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE -ne 0) { throw "Falló la migración de serie de folios PP." }
     $mapping = docker port $containerName 5432
     $port = ($mapping -split ':')[-1]
     $env:DOCUMENT_TEST_CONNECTION = "Host=127.0.0.1;Port=$port;Database=document_checks;Username=postgres;Password=document-checks-local;Timeout=3"

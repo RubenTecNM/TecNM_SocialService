@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Vista especializada (`/catalogs/document-templates`) para consultar, editar visualmente, previsualizar, sustituir, publicar y restaurar las diez plantillas institucionales PDF de Servicio Social y Prácticas Profesionales consumiendo `/api/template-management`.
+Vista especializada (`/catalogs/document-templates`) para consultar, editar visualmente, previsualizar, sustituir, publicar y restaurar las doce plantillas institucionales PDF de Servicio Social y Prácticas Profesionales (incluidas las Cartas de Presentación `ss-presentation-letter` y `pp-presentation-letter`) consumiendo `/api/template-management`.
 
 ## Permisos y Reglas de Negocio
 

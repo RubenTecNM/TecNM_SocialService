@@ -67,20 +67,12 @@ if (args.Contains(CheckFontsArg))
         ["evaluationStartDate"] = new DateOnly(2026, 1, 12),
         ["evaluationEndDate"] = new DateOnly(2026, 6, 12)
     });
-    var cpGenerator = new PresentationLetterPdfGenerator(builder.Environment, configuration);
-    var cpBytes = cpGenerator.Generate(new PresentationLetterData(
-        StudentFullNameUpper: "TORRES ARZOLA HECTOR GABRIEL",
-        ControlNumber: "I23050363",
-        CareerName: "Ingeniería Informática",
-        Folio: "SS_CP0405/17/09/2026",
-        IssueDate: new DateOnly(2026, 9, 17),
-        AcceptanceEmail: "vinculacion@monclova.tecnm.mx",
-        AuthorityFullNameWithTitle: "M.A.F.H. Miguel Alejandro Sanson Olguin",
-        AuthorityPosition: "Encargado de la Oficina de Servicio Social",
-        AuthorityInitials: "MSO"));
+    var cpSample = TemplateSamples.Create(longSample: false);
+    var ssCpBytes = pdfSvc.Generate("ss-presentation-letter", cpSample);
+    var ppCpBytes = pdfSvc.Generate("pp-presentation-letter", cpSample);
     var cpOut = Environment.GetEnvironmentVariable("CHECK_CP_OUTPUT");
-    if (!string.IsNullOrWhiteSpace(cpOut)) File.WriteAllBytes(cpOut, cpBytes);
-    Console.WriteLine($"[OK] Prellenado verificado en memoria: ss-individual-act ({actBytes.Length} bytes), pp-evaluation ({ppBytes.Length} bytes), ss-presentation-letter ({cpBytes.Length} bytes).");
+    if (!string.IsNullOrWhiteSpace(cpOut)) File.WriteAllBytes(cpOut, ppCpBytes);
+    Console.WriteLine($"[OK] Prellenado verificado en memoria: ss-individual-act ({actBytes.Length} bytes), pp-evaluation ({ppBytes.Length} bytes), ss-presentation-letter ({ssCpBytes.Length} bytes), pp-presentation-letter ({ppCpBytes.Length} bytes).");
     return;
 }
 

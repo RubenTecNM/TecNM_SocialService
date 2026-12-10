@@ -567,7 +567,7 @@ Registro maestro del ciclo de vida de las Prácticas Profesionales de un estudia
 | `completed_hours` | `integer` | No | `0` | `ck_internships__completed_hours (>= 0)` | Horas cumplidas |
 | `status` | `varchar(32)` | No | `'requested'` | `ck_internships__status` | `requested`, `approved`, `accepted`, `active`, `completed_pending_review`, `released`, `cancelled`, `non_compliant` |
 | `credits_awarded` | `integer` | No | `2` | `ck_internships__credits (= 2)` | Créditos complementarios normativos |
-| `presentation_letter_folio` | `varchar(64)` | Sí | | | Folio de Carta de Presentación emitida por el ITSM (`EJ26/PR...`) |
+| `presentation_letter_folio` | `varchar(64)` | Sí | | | Folio de Carta de Presentación emitida por el ITSM (`PP_CP...`) |
 | `presentation_letter_date` | `date` | Sí | | | Fecha de Carta de Presentación |
 | `acceptance_letter_date` | `date` | Sí | | | Fecha de Carta de Aceptación |
 | `termination_letter_date` | `date` | Sí | | | Fecha de Carta de Terminación |

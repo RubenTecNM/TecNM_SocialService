@@ -6,7 +6,7 @@ export interface Placement {
   width: number
   height: number
   page: number
-  alignment: 'left' | 'center' | 'justify'
+  alignment: 'left' | 'center' | 'right' | 'justify'
   fontSize: number | null
   minFontSize: number | null
   rows: TextRow[] | null

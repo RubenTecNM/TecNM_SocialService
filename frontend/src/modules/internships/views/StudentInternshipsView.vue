@@ -215,10 +215,10 @@ async function handlePrint(docKey: 'presentation_letter' | 'evaluation' | 'relea
   if (!internship.value) return
   errorMessage.value = ''
   try {
-    if (docKey === 'evaluation') {
-      const response = await http.get(`/internships/${internship.value.id}/pdf/evaluation`, { responseType: 'blob' })
+    if (docKey === 'evaluation' || docKey === 'presentation_letter') {
+      const response = await http.get(`/internships/${internship.value.id}/pdf/${docKey}`, { responseType: 'blob' })
       const url = URL.createObjectURL(response.data)
-      const link = document.createElement('a'); link.href = url; link.download = 'evaluacion.pdf'; link.click(); URL.revokeObjectURL(url)
+      const link = document.createElement('a'); link.href = url; link.download = `${docKey}.pdf`; link.click(); URL.revokeObjectURL(url)
       return
     }
     const data = await getInternshipPrintData(internship.value.id, docKey)
@@ -347,7 +347,7 @@ watchValidation(isEvalModalOpen, () => evaluationValidation.reset())
           Confirma tus datos escolares y adjunta tu
           <strong>Constancia de Vigencia de Derechos del IMSS</strong>. Una vez enviada tu
           solicitud, el Coordinador de Prácticas Profesionales generará tu
-          <strong>Carta de Presentación (`Oficio No. EJ26/PR...`)</strong>.
+          <strong>Carta de Presentación (`Oficio No. PP_CP...`)</strong>.
         </p>
 
         <div class="form-grid">

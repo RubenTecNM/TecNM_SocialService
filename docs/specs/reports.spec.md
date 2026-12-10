@@ -89,7 +89,7 @@ interface TrackingRow {
     ev?: boolean;                    // Evaluación Anexo XVII aprobada (PP)
     ct: boolean;                     // Carta de Terminación aprobada
   };
-  presentationLetterFolio: string | null; // ej. SS_CP0405/17/09/2026 o Oficio No. EJ26/PR013
+  presentationLetterFolio: string | null; // ej. SS_CP0405/17/09/2026 o PP_CP0001/17/09/2026
   releaseCertificateFolio: string | null; // CONST.TERM (ej. SSC82)
   originalTerminationLetterReceived: boolean; // CT. ORIGINAL
   finalGradeLevel: QualitativeGrade | null;   // CALIF (ej. EXCELENTE)

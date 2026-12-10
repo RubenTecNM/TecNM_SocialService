@@ -12,9 +12,13 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
     internal static readonly string[] SocialKeys =
     [
         "ss-application", "ss-commitment", "ss-report", "ss-supervisor-evaluation", "ss-self-evaluation",
-        "ss-termination", "ss-activity", "ss-acceptance-example", "ss-individual-act"
+        "ss-termination", "ss-activity", "ss-acceptance-example", "ss-individual-act", "ss-presentation-letter"
     ];
-    internal const string InternshipKey = "pp-evaluation";
+    internal static readonly string[] InternshipKeys =
+    [
+        "pp-evaluation", "pp-presentation-letter"
+    ];
+    internal static bool IsInternshipKey(string key) => InternshipKeys.Contains(key);
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     internal static ConflictException Unavailable() => new("documents.template_unavailable", "La versión asignada de la plantilla no está disponible.");
@@ -41,7 +45,7 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
         IQueryable<long?> selection = expedienteId is null
             ? db.Set<DocumentTemplate>().Where(t => t.Key == key).Select(t => t.ActiveVersionId)
             : db.Set<DocumentTemplateAssignment>().Where(a => a.TemplateKey == key &&
-                (key == InternshipKey ? a.InternshipId == expedienteId : a.SocialServiceId == expedienteId)).Select(a => (long?)a.VersionId);
+                (IsInternshipKey(key) ? a.InternshipId == expedienteId : a.SocialServiceId == expedienteId)).Select(a => (long?)a.VersionId);
         var version = await versions.SingleOrDefaultAsync(v => v.TemplateKey == key && v.PublishedAt != null && selection.Contains(v.Id), ct)
             ?? throw Unavailable();
         VerifyHash(version);
@@ -53,7 +57,7 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
     {
         var active = await db.Set<DocumentTemplate>().AsNoTracking().Where(t => t.Area == area && t.ActiveVersionId != null)
             .Select(t => new { t.Key, VersionId = t.ActiveVersionId!.Value }).ToListAsync(ct);
-        var keys = area == "internship" ? [InternshipKey] : SocialKeys;
+        var keys = area == "internship" ? InternshipKeys : SocialKeys;
         if (!keys.ToHashSet().SetEquals(active.Select(t => t.Key))) throw Unavailable();
         foreach (var entry in active)
             db.Add(Assignment(entry.Key, entry.VersionId, area, id));
@@ -66,7 +70,7 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
         var existing = await templates.ToDictionaryAsync(t => t.Key, ct);
         var now = clock.GetUtcNow();
         var baselineRoot = configuration["Documents:BaselineRootPath"];
-        foreach (var key in SocialKeys.Append(InternshipKey))
+        foreach (var key in SocialKeys.Concat(InternshipKeys))
         {
             if (existing.ContainsKey(key)) continue;
             var current = CatalogVersion(key, pdf.Load(key), now);
@@ -74,7 +78,7 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
                 CatalogVersion(key, OfficialPdfService.LoadFrom(baselineRoot, key), now);
             var template = new DocumentTemplate
             {
-                Key = key, Area = key == InternshipKey ? "internship" : "social_service",
+                Key = key, Area = IsInternshipKey(key) ? "internship" : "social_service",
                 Mode = key == "ss-acceptance-example" ? "static" : "prefill"
             };
             templates.Add(template);
@@ -88,10 +92,10 @@ public sealed class TemplateCatalog(TecNMDbContext db, OfficialPdfService pdf, T
 
         var baselines = await db.Set<DocumentTemplateActivation>().AsNoTracking().Where(a => a.Action == "import")
             .Select(a => new { a.TemplateKey, a.VersionId }).ToListAsync(ct);
-        foreach (var baseline in baselines.Where(item => SocialKeys.Contains(item.TemplateKey) || item.TemplateKey == InternshipKey))
+        foreach (var baseline in baselines.Where(item => SocialKeys.Contains(item.TemplateKey) || IsInternshipKey(item.TemplateKey)))
         {
             var assigned = db.Set<DocumentTemplateAssignment>().Where(a => a.TemplateKey == baseline.TemplateKey);
-            var internship = baseline.TemplateKey == InternshipKey;
+            var internship = IsInternshipKey(baseline.TemplateKey);
             var unassigned = internship
                 ? db.Internships.Where(t => t.DeletedAt == null && !assigned.Any(a => a.InternshipId == t.Id)).Select(t => t.Id)
                 : db.SocialServices.Where(t => t.DeletedAt == null && !assigned.Any(a => a.SocialServiceId == t.Id)).Select(t => t.Id);
