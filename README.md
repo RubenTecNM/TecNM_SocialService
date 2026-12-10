@@ -295,6 +295,7 @@ pnpm --prefix frontend run dev
 
 | Script | Entorno | Propósito |
 | :--- | :---: | :--- |
+| [scripts/sspp-ctl.sh](scripts/sspp-ctl.sh) | Linux | **Panel interactivo en terminal/SSH:** menú para desplegar, actualizar (todo, solo backend o solo frontend), detener, ver logs, alternar debug `APP_DEBUG_ERRORS`, asignar roles, respaldar y hacer rollback. |
 | [scripts/deploy-server.sh](scripts/deploy-server.sh) | Linux | Orquestador integral: `deploy`, `update`, `rollback --ref <ref>` y `status` (`--profile personal\|institutional`, `--db-mode host\|docker`, `--dry-run`, `--non-interactive`, `--allow-self-signed`). |
 | [scripts/db/init-host-db.sh](scripts/db/init-host-db.sh) / [.ps1](scripts/db/init-host-db.ps1) | Linux / Win | Inicialización segura con guardia anti-destrucción sobre PostgreSQL 19 nativo y aplicación de migraciones incrementales (`--apply-migrations`). |
 | [scripts/db/grant-role.sh](scripts/db/grant-role.sh) / [.ps1](scripts/db/grant-role.ps1) | Linux / Win | Asignación y revocación auditada de roles (ej. promover al primer `admin` tras SSO). |
