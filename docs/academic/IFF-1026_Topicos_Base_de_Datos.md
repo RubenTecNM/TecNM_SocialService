@@ -181,3 +181,350 @@ Objetivos operativos documentados en [docs/operations/DISASTER_RECOVERY.md](../o
 | [scripts/backup/crontab.example](../../scripts/backup/crontab.example) / [register-schedule.ps1](../../scripts/backup/register-schedule.ps1) | Calendarización desatendida (`cron` Linux / Windows Task Scheduler) | Respaldo diario a las `02:00` y simulacro mensual de verificación DR el día 1 a las `03:30`. |
 | [scripts/backup/verify-backup.sh](../../scripts/backup/verify-backup.sh) / [.ps1](../../scripts/backup/verify-backup.ps1) | Simulacro automatizado de restauración DR | Levanta un contenedor efímero `postgres:19-alpine`, restaura el respaldo más reciente con `pg_restore --no-owner --no-privileges` y valida conteos en tablas críticas. |
 | [scripts/backup/restore-db.sh](../../scripts/backup/restore-db.sh) / [.ps1](../../scripts/backup/restore-db.ps1) | Restauración aislada a `POSTGRES_DB` y volumen documental | Soporta `--dry-run` y exige `--confirm-destructive`; detiene únicamente `tecnm_backend` sin afectar otras bases del servidor PostgreSQL 19 compartido y ejecuta `pg_restore --clean --if-exists --no-owner`. |
+
+
+---
+
+## 4. Diagrama Entidad-Relación (DER)
+
+Para mantener legibilidad visual sin perder cobertura, el modelo relacional de **35 tablas** se divide en dos diagramas complementarios: el **DER Principal** (núcleo compartido, Servicio Social, Prácticas Profesionales y calidad ISO 9001) y el **DER Complementario** (plantillas PDF, branding, transacciones distribuidas, auditoría y migraciones).
+
+### 4.1 DER Principal — Núcleo Compartido, Servicio Social, Prácticas Profesionales y Calidad
+
+```mermaid
+erDiagram
+    roles {
+        bigint id PK
+        varchar name UK
+        text description
+    }
+    users {
+        bigint id PK
+        uuid external_id UK
+        varchar username UK
+        varchar email UK
+        varchar first_name
+        varchar first_surname
+        boolean is_active
+    }
+    user_roles {
+        bigint id PK
+        bigint user_id FK
+        bigint role_id FK
+    }
+    careers {
+        bigint id PK
+        varchar code UK
+        varchar name
+        integer total_credits
+    }
+    academic_periods {
+        bigint id PK
+        varchar code UK
+        varchar name
+        varchar school_year
+        date start_date
+        date end_date
+    }
+    student_import_batches {
+        bigint id PK
+        bigint period_id FK
+        varchar file_name
+        varchar status
+    }
+    students {
+        bigint id PK
+        bigint user_id FK
+        bigint career_id FK
+        bigint import_batch_id FK
+        bigint imss_validated_by FK
+        bigint social_service_eligible_period_id FK
+        varchar control_number UK
+        varchar curp UK
+    }
+    companies {
+        bigint id PK
+        varchar rfc
+        varchar name
+        varchar company_type
+        varchar sector
+        varchar company_size
+    }
+    company_supervisors {
+        bigint id PK
+        bigint company_id FK
+        varchar full_name
+        varchar position
+    }
+    agreements {
+        bigint id PK
+        bigint company_id FK
+        varchar agreement_number UK
+        varchar agreement_type
+    }
+    expedient_documents {
+        bigint id PK
+        bigint student_id FK
+        bigint reviewed_by FK
+        varchar tramite_type
+        bigint tramite_id
+        varchar document_code
+        varchar status
+    }
+    activity_types {
+        bigint id PK
+        varchar code UK
+        varchar name
+        varchar applies_to
+    }
+    social_service_programs {
+        bigint id PK
+        varchar code UK
+        varchar name
+        varchar category
+    }
+    social_services {
+        bigint id PK
+        bigint student_id FK
+        bigint period_id FK
+        bigint program_id FK
+        bigint activity_type_id FK
+        bigint agreement_id FK
+        bigint company_id FK
+        bigint supervisor_id FK
+        bigint admission_imss_document_id FK
+        varchar status
+    }
+    social_service_applications {
+        bigint id PK
+        bigint social_service_id FK
+        varchar period_type
+    }
+    social_service_commitments {
+        bigint id PK
+        bigint social_service_id FK
+        varchar student_control_number
+        boolean is_signed_by_student
+    }
+    social_service_bi_monthly_reports {
+        bigint id PK
+        bigint social_service_id FK
+        bigint evaluator_supervisor_id FK
+        integer report_number
+        integer reported_hours
+    }
+    social_service_evaluations {
+        bigint id PK
+        bigint social_service_id FK
+        bigint evaluator_supervisor_id FK
+        varchar evaluator_type
+        varchar bimonthly_period
+    }
+    social_service_activity_assessments {
+        bigint id PK
+        bigint social_service_id FK
+    }
+    social_service_follow_up_reviews {
+        bigint id PK
+        bigint social_service_id FK
+        bigint period_id FK
+        varchar assessment
+    }
+    internships {
+        bigint id PK
+        bigint student_id FK
+        bigint period_id FK
+        bigint company_id FK
+        bigint supervisor_id FK
+        bigint agreement_id FK
+        bigint activity_type_id FK
+        bigint admission_imss_document_id FK
+        varchar status
+    }
+    internship_evaluations {
+        bigint id PK
+        bigint internship_id FK
+        bigint evaluator_supervisor_id FK
+        numeric numerical_average
+        varchar performance_level
+    }
+    tramite_status_logs {
+        bigint id PK
+        bigint changed_by FK
+        varchar tramite_type
+        bigint tramite_id
+        varchar student_control_number
+        varchar actor_email
+    }
+    non_conformances {
+        bigint id PK
+        bigint student_id FK
+        bigint period_id FK
+        bigint resolved_by FK
+        varchar incident_code UK
+        varchar status
+    }
+
+    users ||--o{ user_roles : "asigna"
+    roles ||--o{ user_roles : "otorga"
+    users ||--o| students : "vincula_cuenta"
+    users ||--o{ students : "valida_imss"
+    careers ||--o{ students : "pertenece"
+    academic_periods ||--o{ student_import_batches : "agrupa"
+    academic_periods ||--o{ students : "periodo_elegible_ss"
+    student_import_batches ||--o{ students : "importa"
+    companies ||--o{ company_supervisors : "tiene"
+    companies ||--o{ agreements : "firma"
+    students ||--o{ expedient_documents : "sube"
+    users ||--o{ expedient_documents : "revisa"
+
+    students ||--o{ social_services : "realiza"
+    academic_periods ||--o{ social_services : "registra"
+    social_service_programs ||--o{ social_services : "clasifica"
+    activity_types ||--o{ social_services : "tipifica"
+    agreements ||--o{ social_services : "respalda"
+    companies ||--o{ social_services : "recibe"
+    company_supervisors ||--o{ social_services : "supervisa"
+    expedient_documents ||--o{ social_services : "imss_admision"
+
+    social_services ||--o| social_service_applications : "anexo_xviii"
+    social_services ||--o| social_service_commitments : "anexo_xx"
+    social_services ||--o{ social_service_bi_monthly_reports : "anexo_xxii"
+    social_services ||--o{ social_service_evaluations : "anexos_xxiii_xxiv"
+    social_services ||--o| social_service_activity_assessments : "anexo_xxv"
+    social_services ||--o{ social_service_follow_up_reviews : "seguimiento"
+    academic_periods ||--o{ social_service_follow_up_reviews : "periodo_revision"
+    company_supervisors ||--o{ social_service_bi_monthly_reports : "evalua_reporte"
+    company_supervisors ||--o{ social_service_evaluations : "evalua_ss"
+
+    students ||--o{ internships : "realiza"
+    academic_periods ||--o{ internships : "registra"
+    companies ||--o{ internships : "recibe"
+    company_supervisors ||--o{ internships : "supervisa"
+    agreements ||--o{ internships : "respalda"
+    activity_types ||--o{ internships : "tipifica"
+    expedient_documents ||--o{ internships : "imss_admision"
+    internships ||--o| internship_evaluations : "anexo_xvii"
+    company_supervisors ||--o{ internship_evaluations : "evalua_pp"
+
+    users ||--o{ tramite_status_logs : "registra_cambio"
+    students ||--o{ non_conformances : "genera_pnc"
+    academic_periods ||--o{ non_conformances : "ocurre_en"
+    users ||--o{ non_conformances : "resuelve_pnc"
+```
+
+### 4.2 DER Complementario — Plantillas PDF, Branding, Integración, Auditoría y Control
+
+```mermaid
+erDiagram
+    users {
+        bigint id PK
+        varchar email UK
+    }
+    social_services {
+        bigint id PK
+        bigint student_id FK
+    }
+    internships {
+        bigint id PK
+        bigint student_id FK
+    }
+    document_templates {
+        varchar key PK
+        varchar area
+        varchar mode
+        bigint active_version_id FK
+    }
+    document_template_versions {
+        bigint id PK
+        varchar template_key FK
+        bigint source_version_id FK
+        bigint authority_compatibility_for_id FK
+        bigint created_by FK
+        bigint updated_by FK
+        varchar sha256
+        jsonb layout
+    }
+    document_template_assignments {
+        bigint id PK
+        varchar template_key FK
+        bigint version_id FK
+        bigint social_service_id FK
+        bigint internship_id FK
+    }
+    document_template_activations {
+        bigint id PK
+        varchar template_key FK
+        bigint previous_version_id FK
+        bigint version_id FK
+        bigint actor_id FK
+        varchar action
+    }
+    document_logos {
+        bigint id PK
+        varchar name
+        char sha256
+        bigint created_by FK
+    }
+    document_template_logos {
+        bigint id PK
+        bigint version_id FK
+        bigint logo_id FK
+        integer slot
+    }
+    institutional_authorities {
+        bigint id PK
+        varchar role_key
+        varchar full_name
+        varchar email
+    }
+    document_series {
+        bigint id PK
+        varchar document_type
+        varchar prefix
+        integer current_year
+        integer current_sequence
+    }
+    distributed_transaction_logs {
+        bigint id PK
+        varchar correlation_id
+        varchar source_system
+        varchar idempotency_key
+        varchar subject_identifier_type
+        varchar subject_identifier
+        varchar payload_hash
+    }
+    audit_logs {
+        bigint id PK
+        timestamptz occurred_at
+        varchar table_name
+        varchar operation
+        text record_pk
+        bigint actor_user_id
+        bigint transaction_id
+    }
+    schema_migrations {
+        varchar filename PK
+        char checksum_sha256
+        timestamptz applied_at
+    }
+
+    document_templates ||--o{ document_template_versions : "versiona"
+    document_template_versions |o--o| document_templates : "version_activa"
+    document_template_versions |o--o{ document_template_versions : "deriva_o_compat"
+    document_template_versions ||--o{ document_template_assignments : "congela_en_tramite"
+    social_services |o--o{ document_template_assignments : "asigna_ss"
+    internships |o--o{ document_template_assignments : "asigna_pp"
+    document_template_versions ||--o{ document_template_activations : "historial_activacion"
+    document_template_versions ||--o{ document_template_logos : "posiciona"
+    document_logos ||--o{ document_template_logos : "referencia"
+    users ||--o{ document_template_versions : "crea_actualiza"
+    users ||--o{ document_template_activations : "ejecuta"
+    users ||--o{ document_logos : "sube_logo"
+```
+
+---
+
+## 5. Diccionario de Datos
+
+El diccionario de datos completo —columna por columna para las **35 tablas activas**, el bloque estándar de 6 columnas de auditoría/borrado lógico, restricciones (`PK`, `FK`, `UK`, `CHECK`) y las **3 vistas SQL**— se mantiene junto al esquema canónico en [database/design/DATA_DICTIONARY.md](../../database/design/DATA_DICTIONARY.md).
