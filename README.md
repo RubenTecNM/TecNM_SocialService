@@ -16,7 +16,7 @@ Plataforma institucional web para la gestión integral, digitalización, seguimi
 
 | Rol | Identificador | Responsabilidades Principales |
 | :--- | :--- | :--- |
-| **Administrador** | `admin` | Gobierno completo del sistema, gestión de usuarios/roles (incluyendo `department_head`), configuración institucional y **Auditoría de Registros** exclusiva (`/api/audit-logs/records`). |
+| **Administrador** | `admin` | Gobierno completo del sistema, gestión de usuarios/roles (incluyendo `department_head`), configuración institucional, **Auditoría de Registros** exclusiva (`/api/audit-logs/records`) y **Consola de Sistema y Respaldos** (`/system`). |
 | **Jefatura de Vinculación** | `department_head` | Gestión operativa integral de SS y PP, catálogos oficiales, periodos académicos, autoridades/logotipos, plantillas PDF, reportes 911, PNC, usuarios operativos y bitácora de eventos. |
 | **Encargado de Servicio Social** | `social_service_officer` | Dictamen de solicitudes SS, revisión documental de 10 hitos, reportes bimestrales y plantillas de SS. |
 | **Coordinador de Prácticas** | `internship_coordinator` | Gestión de convenios y estancias PP, dictamen de 5 hitos, evaluación Anexo XVII y plantillas de PP. |
@@ -102,7 +102,7 @@ flowchart LR
 
 ## 🗄️ Modelo de Base de Datos (PostgreSQL 19 — 3FN)
 
-El esquema canónico ([database/design/schema.sql](database/design/schema.sql)) cuenta con **35 tablas** en `snake_case`, auditoría transversal (`created_*`, `updated_*`, `deleted_*`), 17 triggers `trg_audit_*` hacia `audit_logs` (*append-only*) y control de migraciones en `schema_migrations`.
+El esquema canónico ([database/design/schema.sql](database/design/schema.sql)) cuenta con **36 tablas** en `snake_case`, auditoría transversal (`created_*`, `updated_*`, `deleted_*`), 18 triggers `trg_audit_*` hacia `audit_logs` (*append-only*) y control de migraciones en `schema_migrations`.
 
 ### Diagrama ER 1 — Núcleo de Seguridad, Catálogos, Padrón y Vinculación
 
@@ -231,40 +231,48 @@ erDiagram
     }
 ```
 
-> **Tablas transversales adicionales:** `expedient_documents`, `tramite_status_logs`, `non_conformances`, `institutional_authorities`, `document_series`, `distributed_transaction_logs`, `audit_logs` y `schema_migrations`. Detalle completo en [database/design/README.md](database/design/README.md).
+> **Tablas transversales adicionales:** `expedient_documents`, `tramite_status_logs`, `non_conformances`, `institutional_authorities`, `document_series`, `distributed_transaction_logs`, `audit_logs`, `system_backup_runs` y `schema_migrations`. Detalle completo en [database/design/README.md](database/design/README.md).
 
 ---
 
-## 🚀 Guía para Levantar el Sistema
+## 🚀 Guía para Levantar y Operar el Sistema
 
-### Opción A — Servidor Debian 13 (Producción Institucional o Servidor Personal de Pruebas)
+### Opción A — Servidor Debian 13 mediante el Panel Interactivo (`scripts/sspp-ctl.sh`)
 
 > Requisitos: Debian 13 con Docker Engine + Compose v2 y PostgreSQL 19 nativo (guía detallada en [docs/operations/DEPLOY_DEBIAN13.md](docs/operations/DEPLOY_DEBIAN13.md)).
 
-1. **Clonar el repositorio y ejecutar el orquestador:**
-   ```bash
-   git clone https://github.com/RubenTecNM/TecNM_SocialService.git
-   cd TecNM_SocialService
+La forma recomendada de desplegar, actualizar y administrar el sistema en servidor (institucional o personal de pruebas) es el **panel interactivo en terminal/SSH** [`scripts/sspp-ctl.sh`](scripts/sspp-ctl.sh):
 
-   # En servidor personal de pruebas (genera TLS autofirmado automático):
-   bash scripts/deploy-server.sh deploy --profile personal --db-mode host
+```bash
+git clone https://github.com/RubenTecNM/TecNM_SocialService.git
+cd TecNM_SocialService
+bash scripts/sspp-ctl.sh
+```
 
-   # En servidor institucional (usa certs propios o pregunta antes de generar autofirmados):
-   bash scripts/deploy-server.sh deploy --profile institutional --db-mode host
-   ```
-   El script valida requisitos, genera `.env` y `Jwt__SecretKey`, prepara TLS, inicializa PostgreSQL 19 con `schema.sql` + `00_production_bootstrap.sql`, compila imágenes, verifica fuentes PDF (`--check-fonts`), importa plantillas oficiales y valida `/health` y `/api/health`.
+#### ¿Cómo funciona `scripts/sspp-ctl.sh`?
 
-2. **Promover al primer Administrador (`admin`):**
-   Ingresa una primera vez vía `TecNM_LoginControl` (quedará en rol `default`) y luego ejecuta:
-   ```bash
-   bash scripts/db/grant-role.sh --email tu.correo@monclova.tecnm.mx --role admin
-   ```
-3. **Configurar primer periodo académico:** dentro de la app ve a **Catálogos Oficiales → Periodos Académicos** (`/catalogs/academic-periods`), crea el periodo vigente y márcalo como activo.
+El script presenta un menú interactivo seguro (sin comandos destructivos como `docker compose down -v` ni `DROP DATABASE`) que envuelve a `deploy-server.sh`, `init-host-db.sh`, `grant-role.sh`, `backup-db.sh`, `verify-backup.sh`, `monitor-containers.sh` y `docker compose`:
 
-4. **Actualizaciones futuras sin perder datos:**
-   ```bash
-   bash scripts/deploy-server.sh update --profile institutional --db-mode host --non-interactive
-   ```
+- **Encabezado de estado en vivo:** muestra la rama y commit Git actual, si `.env` está configurado, el puerto HTTPS publicado (`FRONTEND_PORT`), el estado del modo debug (`APP_DEBUG_ERRORS`) y el *health status* en tiempo real de `tecnm_backend` y `tecnm_frontend`.
+- **Menú organizado en 3 bloques (16 opciones):**
+
+| Bloque | Opciones | Qué hace |
+| :--- | :---: | :--- |
+| **Despliegue y Control de Servicios** | `1–7` | **`1`** Despliegue inicial guiado (elige perfil `institutional` o `personal` y modo BD `host` o `docker`; genera `.env`, TLS, inicializa PG 19, compila, valida `--check-fonts`, importa plantillas y ajusta permisos de respaldos).<br>**`2`** Actualización completa segura (opcional `--dry-run`, respaldo previo, `git pull`, migraciones SQL y rebuild).<br>**`3` / `4`** Actualizar y recompilar solo Backend (incluye `--check-fonts`) o solo Frontend.<br>**`5`–`7`** Recompilar ambos, iniciar/reiniciar contenedores o detener de forma segura (`docker compose stop`). |
+| **Diagnóstico, Logs y Utilidades** | `8–11` | **`8`** Estado de contenedores, pruebas `/health` + `/api/health` y consumo CPU/RAM (`monitor-containers.sh`).<br>**`9`** Visor de logs en vivo (`Ctrl+C` regresa al menú) o último `logs/deploy_*.log`.<br>**`10`** Alternar `APP_DEBUG_ERRORS` (`true <-> false`) y reiniciar backend.<br>**`11`** Verificar fuentes PDF e importar plantillas/branding. |
+| **Base de Datos, Roles y Recuperación** | `12–16` | **`12`** Asignar/cambiar rol por correo institucional (`grant-role.sh`).<br>**`13`** Crear respaldo manual inmediato (BD + almacenamiento PDF).<br>**`14`** Simulacro DR del respaldo más reciente en contenedor efímero `postgres:19-alpine`.<br>**`15`** Aplicar migraciones SQL pendientes (`init-host-db.sh --apply-migrations`).<br>**`16`** Rollback guiado a un commit o tag anterior. |
+
+#### Puesta en marcha inicial desde el menú
+
+1. Ejecuta `bash scripts/sspp-ctl.sh` y elige la **opción `1` (Despliegue inicial / completo)** seleccionando perfil `institutional` (o `personal` para pruebas).
+2. Ingresa una primera vez a la aplicación vía `TecNM_LoginControl` (tu cuenta quedará en rol `default`).
+3. En `sspp-ctl.sh`, elige la **opción `12` (Asignar / cambiar rol)** e ingresa tu correo institucional con el rol **`1) admin`**.
+4. Dentro de la aplicación web:
+   - Crea y activa el periodo académico vigente en **Catálogos Oficiales → Periodos Académicos** (`/catalogs/academic-periods`).
+   - Gestiona respaldos bajo demanda, salud de infraestructura y mantenimiento desde **Sistema y Respaldos** (`/system`, exclusivo `admin`).
+5. Para actualizaciones posteriores sin pérdida de datos, abre `bash scripts/sspp-ctl.sh` y ejecuta la **opción `2` (Actualización completa segura)**.
+
+*(Para ejecución no interactiva/automatizada directa sin menú: `bash scripts/deploy-server.sh deploy --profile institutional --db-mode host` y `bash scripts/deploy-server.sh update --profile institutional --db-mode host --non-interactive`.)*
 
 ### Opción B — Desarrollo Local (Windows / Linux)
 
@@ -326,7 +334,7 @@ Toda la evidencia técnica y arquitectónica por asignatura del plan de estudios
 
 - **Backend:** .NET 10 / C# 13, ASP.NET Core Web API, Entity Framework Core 10 (`Npgsql`), SignalR, PdfSharp + fuentes SIL OFL, OpenAPI 3.1 / Swagger.
 - **Frontend:** Vue 3 (`<script setup lang="ts">`), TypeScript estricto, Vite 7, Vue Router 4, Axios, Chart.js, ExcelJS / SheetJS, PDF.js, pnpm.
-- **Base de Datos:** PostgreSQL 19 nativo (con réplica *Hot Standby* opcional y 17 triggers de auditoría `audit_logs`).
+- **Base de Datos:** PostgreSQL 19 nativo (con réplica *Hot Standby* opcional y 18 triggers de auditoría `audit_logs`).
 - **Infraestructura y Observabilidad:** Docker Multi-Stage, Docker Compose v2, Nginx Alpine (TLS 1.2/1.3 + Proxy Inverso + WebSockets), cAdvisor y Prometheus.
 
 ---
@@ -337,7 +345,7 @@ Toda la evidencia técnica y arquitectónica por asignatura del plan de estudios
 - [Arquitectura Backend (.NET 10)](docs/architecture/BACKEND_ARCHITECTURE.md) · [Arquitectura Frontend (Vue 3 + TS)](docs/architecture/FRONTEND_ARCHITECTURE.md)
 - [Guía de Despliegue en Debian 13](docs/operations/DEPLOY_DEBIAN13.md) · [Plan de Recuperación ante Desastres (DR)](docs/operations/DISASTER_RECOVERY.md)
 - [API de Integración Institucional (OpenAPI)](docs/specs/integration-api.spec.md) · [Identificadores Institucionales](docs/specs/institutional-identifiers.spec.md)
-- [Resiliencia de BD y Auditoría](docs/specs/database-resilience-audit.spec.md) · [Seguridad, Recursos y Monitoreo](docs/specs/deployment-security-resources.spec.md)
+- [Resiliencia de BD y Auditoría](docs/specs/database-resilience-audit.spec.md) · [Consola de Sistema y Respaldos](docs/specs/system-admin.spec.md) · [Seguridad, Recursos y Monitoreo](docs/specs/deployment-security-resources.spec.md)
 - [Especificación SignalR en Tiempo Real](docs/specs/realtime.spec.md) · [Gestión de Plantillas PDF](docs/specs/document-templates.spec.md)
 
 ---
