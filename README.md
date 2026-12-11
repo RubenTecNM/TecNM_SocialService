@@ -342,7 +342,7 @@ Toda la evidencia técnica y arquitectónica por asignatura del plan de estudios
 ## 🏛️ Enlaces a Documentación Técnica y Operativa
 
 - [Estándar de Autenticación y Sesiones (AUTH.md)](docs/architecture/AUTH.md) · [Contrato Auth SSO](docs/specs/auth.spec.md)
-- [Arquitectura Backend (.NET 10)](docs/architecture/BACKEND_ARCHITECTURE.md) · [Arquitectura Frontend (Vue 3 + TS)](docs/architecture/FRONTEND_ARCHITECTURE.md)
+- [Arquitectura Backend (.NET 10)](docs/architecture/BACKEND_ARCHITECTURE.md) · [Arquitectura Frontend (Vue 3 + TS)](docs/architecture/FRONTEND_ARCHITECTURE.md) · [Tiempo Real (SignalR)](docs/architecture/REALTIME_SIGNALR.md)
 - [Guía de Despliegue en Debian 13](docs/operations/DEPLOY_DEBIAN13.md) · [Plan de Recuperación ante Desastres (DR)](docs/operations/DISASTER_RECOVERY.md)
 - [API de Integración Institucional (OpenAPI)](docs/specs/integration-api.spec.md) · [Identificadores Institucionales](docs/specs/institutional-identifiers.spec.md)
 - [Resiliencia de BD y Auditoría](docs/specs/database-resilience-audit.spec.md) · [Consola de Sistema y Respaldos](docs/specs/system-admin.spec.md) · [Seguridad, Recursos y Monitoreo](docs/specs/deployment-security-resources.spec.md)
