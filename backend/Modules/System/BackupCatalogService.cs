@@ -160,12 +160,12 @@ public sealed partial class BackupCatalogService(
     public void Delete(string kind, string fileName)
     {
         var (_, fullPath, _) = ResolveExistingBackupPath(kind, fileName);
-        File.Delete(fullPath);
+        DeleteFileWithPermissionCheck(fullPath);
 
         var shaPath = $"{fullPath}.sha256";
         if (File.Exists(shaPath))
         {
-            File.Delete(shaPath);
+            DeleteFileWithPermissionCheck(shaPath);
         }
     }
 
@@ -192,13 +192,13 @@ public sealed partial class BackupCatalogService(
             {
                 if (File.Exists(item.FullPath))
                 {
-                    File.Delete(item.FullPath);
+                    DeleteFileWithPermissionCheck(item.FullPath);
                 }
 
                 var shaPath = $"{item.FullPath}.sha256";
                 if (File.Exists(shaPath))
                 {
-                    File.Delete(shaPath);
+                    DeleteFileWithPermissionCheck(shaPath);
                 }
             }
         }
@@ -215,6 +215,22 @@ public sealed partial class BackupCatalogService(
             ordered.Count,
             ordered.Sum(c => c.SizeBytes),
             ordered);
+    }
+
+    private static void DeleteFileWithPermissionCheck(string fullPath)
+    {
+        try
+        {
+            File.Delete(fullPath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new AppException(
+                StatusCodes.Status403Forbidden,
+                "system.backup_permission_denied",
+                $"El proceso del backend no tiene permisos para eliminar '{Path.GetFileName(fullPath)}'. Asigna permisos de escritura al UID 1654 (APP_UID) sobre el directorio BACKUP_DIR en el servidor.",
+                "Permisos insuficientes en directorio de respaldos");
+        }
     }
 
     private (string Kind, string FullPath, string FileName) ResolveExistingBackupPath(string kind, string fileName)

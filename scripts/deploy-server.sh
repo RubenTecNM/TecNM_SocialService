@@ -533,6 +533,17 @@ log "[Templates] Importando plantillas PDF y branding en PostgreSQL 19..."
 # shellcheck disable=SC2046
 run_cmd docker compose $(compose_files) run --rm --no-deps backend --import-document-templates --import-document-branding
 
+# Asegurar directorio y permisos de respaldos para el usuario no-root del backend (UID 1654)
+BACKUP_DIR_EFFECTIVE="${BACKUP_DIR:-./backups}"
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  mkdir -p "${BACKUP_DIR_EFFECTIVE}/logical" "${BACKUP_DIR_EFFECTIVE}/storage" "${BACKUP_DIR_EFFECTIVE}/physical"
+  ABS_BACKUP_DIR_EFFECTIVE="$(cd "${BACKUP_DIR_EFFECTIVE}" && pwd)"
+  log "[Backups] Ajustando permisos de ${ABS_BACKUP_DIR_EFFECTIVE} para UID 1654 (tecnm_backend)..."
+  docker run --rm -v "${ABS_BACKUP_DIR_EFFECTIVE}:/backups" alpine:3.21 \
+    sh -c "chgrp -R 1654 /backups && chmod -R g+rwX /backups && find /backups -type d -exec chmod g+s {} +" \
+    >/dev/null 2>&1 || true
+fi
+
 # Levantar stack completo
 log "[Up] Levantando servicios..."
 # shellcheck disable=SC2046

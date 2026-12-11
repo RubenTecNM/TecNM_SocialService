@@ -40,6 +40,7 @@ fi
 
 BACKUP_DIR="${BACKUP_DIR:-${BACKUP_DIR_DEFAULT:-./backups}}"
 RETENTION_DAYS="${RETENTION_DAYS:-${BACKUP_RETENTION_DAYS:-28}}"
+BACKEND_APP_UID="${BACKEND_APP_UID:-1654}"
 mkdir -p "$BACKUP_DIR/physical" "$BACKUP_DIR/logical" "$BACKUP_DIR/storage"
 ABS_BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
 PHYSICAL_ROOT="$ABS_BACKUP_DIR/physical"
@@ -48,6 +49,18 @@ STORAGE_ROOT="$ABS_BACKUP_DIR/storage"
 TS="$(date -u +"%Y%m%d_%H%M%S")"
 ISO_START="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 STORAGE_LEAF=""
+
+ensure_backup_permissions() {
+  if command -v docker >/dev/null 2>&1; then
+    docker run --rm -v "${ABS_BACKUP_DIR}:/backups" alpine:3.21 \
+      sh -c "chgrp -R ${BACKEND_APP_UID} /backups && chmod -R g+rwX /backups && find /backups -type d -exec chmod g+s {} +" \
+      >/dev/null 2>&1 || true
+  else
+    chgrp -R "${BACKEND_APP_UID}" "${ABS_BACKUP_DIR}" 2>/dev/null || true
+    chmod -R g+rwX "${ABS_BACKUP_DIR}" 2>/dev/null || true
+    find "${ABS_BACKUP_DIR}" -type d -exec chmod g+s {} + 2>/dev/null || true
+  fi
+}
 
 PG_HOST="${POSTGRES_HOST_CLI:-${POSTGRES_HOST:-127.0.0.1}}"
 [[ "$PG_HOST" == "host.docker.internal" ]] && PG_HOST="127.0.0.1"
@@ -110,6 +123,7 @@ if [[ "$MODE" == "logical" ]]; then
   (cd "$LOGICAL_ROOT" && sha256sum "$DUMP_NAME" > "${DUMP_NAME}.sha256")
   backup_storage "full"
   find "$LOGICAL_ROOT" -type f -mtime +"$RETENTION_DAYS" -delete 2>/dev/null || true
+  ensure_backup_permissions
   echo "OK: Respaldo lógico PG 19 verificado en ${LOGICAL_ROOT}/${DUMP_NAME}"
 else
   # Modo físico opcional (solo servidor dedicado con usuario REPLICATION)
