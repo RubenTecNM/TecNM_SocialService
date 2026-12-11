@@ -36,7 +36,8 @@ export function getRoleDisplayLabel(roles: string[]): string {
 export function getSidebarNavigationForRoles(roles: string[]): NavigationItem[] {
   const isSSOfficer = roles.includes('social_service_officer')
   const isPPCoord = roles.includes('internship_coordinator')
-  const isDeptHead = roles.includes('admin') || roles.includes('department_head')
+  const isAdmin = roles.includes('admin')
+  const isDeptHead = isAdmin || roles.includes('department_head')
   const isStudent = roles.includes('student')
   const isStaff = isSSOfficer || isPPCoord || isDeptHead
 
@@ -87,6 +88,7 @@ export function getSidebarNavigationForRoles(roles: string[]): NavigationItem[] 
       { label: 'Producto No Conforme (PNC)', to: '/quality/pnc', icon: 'pnc' },
       ...(isDeptHead ? [{ label: 'Bitácora de Auditoría', to: '/audit', icon: 'audit' as const }] : []),
       ...(isDeptHead ? [{ label: 'Usuarios y Roles', to: '/users', icon: 'students' as const }] : []),
+      ...(isAdmin ? [{ label: 'Sistema y Respaldos', to: '/system', icon: 'system' as const }] : []),
     ],
   })
 

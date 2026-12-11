@@ -42,6 +42,7 @@ public class TecNMDbContext : DbContext
     public DbSet<NonConformance> NonConformances => Set<NonConformance>();
     public DbSet<DistributedTransactionLog> DistributedTransactionLogs => Set<DistributedTransactionLog>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SystemBackupRun> SystemBackupRuns => Set<SystemBackupRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

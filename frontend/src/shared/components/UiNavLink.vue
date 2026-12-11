@@ -101,6 +101,11 @@ const active = computed(() => {
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
+        <svg v-else-if="item.icon === 'system'" viewBox="0 0 24 24">
+          <ellipse cx="12" cy="5" rx="9" ry="3" />
+          <path d="M3 5v6c0 1.66 4.03 3 9 3s9-1.34 9-3V5" />
+          <path d="M3 11v6c0 1.66 4.03 3 9 3s9-1.34 9-3v-6" />
+        </svg>
         <svg v-else viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3" />
           <path d="M3 12h6m6 0h6" />

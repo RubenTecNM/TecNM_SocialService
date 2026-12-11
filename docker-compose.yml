@@ -47,6 +47,8 @@ services:
       Jwt__LifetimeHours: "8"
       Cors__AllowedOrigin: ${Cors__AllowedOrigin:-https://localhost:${FRONTEND_PORT:-6070}}
       Storage__RootPath: "/app/storage"
+      Backups__RootPath: "/app/backups"
+      Backups__RetentionDays: "${BACKUP_RETENTION_DAYS:-28}"
       Documents__FontsRootPath: "/app/document-fonts"
       LoginControl__AuthorizeUrl: ${LOGIN_CONTROL_AUTHORIZE_URL:-}
       LoginControl__ExchangeUrl: ${LOGIN_CONTROL_EXCHANGE_URL:-}
@@ -69,6 +71,7 @@ services:
       ExternalServices__PostalCode__TimeoutSeconds: ${EXTERNAL_POSTAL_CODE_TIMEOUT_SECONDS:-5}
     volumes:
       - storage_data:/app/storage
+      - "${BACKUP_DIR:-./backups}:/app/backups"
       - "${DOCUMENT_FONTS_PATH:-./backend/Resources/Documents/fonts}:/app/document-fonts:ro"
       - "${TLS_TRUST_PATH:-./.docker/trust}:/etc/ssl/tecnm:ro"
     healthcheck:

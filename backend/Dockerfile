@@ -12,8 +12,8 @@ RUN dotnet publish "TecNM.Api.csproj" -c Release -o /app/publish --no-restore /p
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
 
-RUN apk add --no-cache icu-libs icu-data-full tzdata font-liberation \
-    && mkdir -p /app/storage \
+RUN apk add --no-cache icu-libs icu-data-full tzdata font-liberation postgresql19-client \
+    && mkdir -p /app/storage /app/backups \
     && chown -R $APP_UID:$APP_UID /app
 
 ENV ASPNETCORE_ENVIRONMENT=Production \

@@ -18,6 +18,7 @@ export type NavIconName =
   | 'activities'
   | 'templates'
   | 'profile'
+  | 'system'
 
 export interface NavigationLink {
   label: string

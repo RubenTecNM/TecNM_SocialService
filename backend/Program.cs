@@ -27,6 +27,7 @@ using TecNM.Api.Modules.Realtime;
 using TecNM.Api.Modules.Reports;
 using TecNM.Api.Modules.SocialService;
 using TecNM.Api.Modules.Students;
+using TecNM.Api.Modules.SystemAdmin;
 using TecNM.Api.Modules.Users;
 
 const string FrontendCors = "Frontend";
@@ -97,6 +98,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddTecNmOpenApi(configuration, builder.Environment);
 builder.Services.Configure<IntegrationOptions>(configuration.GetSection(IntegrationOptions.SectionName));
 builder.Services.Configure<PostalCodeServiceOptions>(configuration.GetSection(PostalCodeServiceOptions.SectionName));
+builder.Services.Configure<BackupOptions>(configuration.GetSection(BackupOptions.SectionName));
 builder.Services.AddHttpClient<IPostalCodeLookupClient, PostalCodeLookupService>((serviceProvider, client) =>
 {
     var opts = serviceProvider.GetRequiredService<IOptions<PostalCodeServiceOptions>>().Value;
@@ -196,6 +198,10 @@ builder.Services.AddScoped<AuditLogsService>();
 builder.Services.AddScoped<AuditRecordsService>();
 builder.Services.AddScoped<ReportsService>();
 builder.Services.AddScoped<IntegrationService>();
+builder.Services.AddSingleton<BackupJobCoordinator>();
+builder.Services.AddScoped<BackupCatalogService>();
+builder.Services.AddScoped<SystemHealthService>();
+builder.Services.AddScoped<SystemMaintenanceService>();
 
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddCors(options => options.AddPolicy(FrontendCors, policy =>

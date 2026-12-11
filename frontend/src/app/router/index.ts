@@ -11,6 +11,7 @@ import { qualityRoutes } from '../../modules/quality'
 import { reportsRoutes } from '../../modules/reports'
 import { socialServiceRoutes } from '../../modules/social-service'
 import { studentsRoutes } from '../../modules/students'
+import { systemRoutes } from '../../modules/system'
 import { usersRoutes } from '../../modules/users'
 import {
   clearSessionMarker,
@@ -37,6 +38,7 @@ const router = createRouter({
         ...qualityRoutes,
         ...reportsRoutes,
         ...auditRoutes,
+        ...systemRoutes,
         ...usersRoutes,
       ],
     },
