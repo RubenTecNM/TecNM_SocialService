@@ -156,6 +156,7 @@ print_menu() {
   echo "  14) Verificar respaldo más reciente      (simulacro en postgres:19-alpine)"
   echo "  15) Aplicar migraciones SQL pendientes   (init-host-db.sh --apply-migrations)"
   echo "  16) Rollback a un commit / tag anterior  (deploy-server.sh rollback)"
+  echo "  17) Ajustar límites de hardware          (RAM / CPU / PIDs en .env + up -d)"
   echo ""
   echo "   0) Salir"
   echo "${C_DIM}------------------------------------------------------------------------${C_RESET}"
@@ -397,11 +398,69 @@ action_rollback() {
   fi
 }
 
+action_scale_resources() {
+  echo "${C_BOLD}==> Ajustar límites de hardware (RAM / CPU / PIDs)${C_RESET}"
+  [[ -f "$ENV_FILE" ]] || { echo "${C_RED}[ERROR] No existe ${ENV_FILE}. Ejecuta primero la opción 1.${C_RESET}"; return; }
+  check_docker_access || return
+
+  local cur_be_mem cur_be_cpu cur_be_pids cur_fe_mem cur_fe_cpu cur_fe_pids
+  cur_be_mem="$(env_get BACKEND_MEMORY_LIMIT)"; cur_be_mem="${cur_be_mem:-512M}"
+  cur_be_cpu="$(env_get BACKEND_CPU_LIMIT)"; cur_be_cpu="${cur_be_cpu:-1.0}"
+  cur_be_pids="$(env_get BACKEND_PIDS_LIMIT)"; cur_be_pids="${cur_be_pids:-128}"
+  cur_fe_mem="$(env_get FRONTEND_MEMORY_LIMIT)"; cur_fe_mem="${cur_fe_mem:-128M}"
+  cur_fe_cpu="$(env_get FRONTEND_CPU_LIMIT)"; cur_fe_cpu="${cur_fe_cpu:-0.5}"
+  cur_fe_pids="$(env_get FRONTEND_PIDS_LIMIT)"; cur_fe_pids="${cur_fe_pids:-64}"
+
+  echo "  Límites actuales en .env:"
+  echo "    Backend  : RAM=${cur_be_mem}  CPU=${cur_be_cpu}  PIDs=${cur_be_pids}"
+  echo "    Frontend : RAM=${cur_fe_mem}  CPU=${cur_fe_cpu}  PIDs=${cur_fe_pids}"
+  echo ""
+  echo "  Perfiles disponibles:"
+  echo "    1) Estándar            (Backend: 512M / 1.0 vCPU / 128 PIDs · Frontend: 128M / 0.5 vCPU / 64 PIDs)"
+  echo "    2) Cierre de periodo   (Backend: 768M / 1.5 vCPU / 192 PIDs · Frontend: 192M / 0.5 vCPU / 64 PIDs)"
+  echo "    3) Alto tráfico        (Backend: 1G   / 2.0 vCPU / 256 PIDs · Frontend: 256M / 0.75 vCPU / 96 PIDs)"
+  echo "    4) Personalizado"
+
+  local opt="" be_mem="" be_cpu="" be_pids="" fe_mem="" fe_cpu="" fe_pids=""
+  read -r -p "  Selecciona perfil [1-4]: " opt
+  case "$opt" in
+    1) be_mem="512M"; be_cpu="1.0"; be_pids="128"; fe_mem="128M"; fe_cpu="0.5"; fe_pids="64" ;;
+    2) be_mem="768M"; be_cpu="1.5"; be_pids="192"; fe_mem="192M"; fe_cpu="0.5"; fe_pids="64" ;;
+    3) be_mem="1G";   be_cpu="2.0"; be_pids="256"; fe_mem="256M"; fe_cpu="0.75"; fe_pids="96" ;;
+    4)
+      read -r -p "  BACKEND_MEMORY_LIMIT [${cur_be_mem}]: " be_mem; be_mem="${be_mem:-$cur_be_mem}"
+      read -r -p "  BACKEND_CPU_LIMIT    [${cur_be_cpu}]: " be_cpu; be_cpu="${be_cpu:-$cur_be_cpu}"
+      read -r -p "  BACKEND_PIDS_LIMIT   [${cur_be_pids}]: " be_pids; be_pids="${be_pids:-$cur_be_pids}"
+      read -r -p "  FRONTEND_MEMORY_LIMIT[${cur_fe_mem}]: " fe_mem; fe_mem="${fe_mem:-$cur_fe_mem}"
+      read -r -p "  FRONTEND_CPU_LIMIT   [${cur_fe_cpu}]: " fe_cpu; fe_cpu="${fe_cpu:-$cur_fe_cpu}"
+      read -r -p "  FRONTEND_PIDS_LIMIT  [${cur_fe_pids}]: " fe_pids; fe_pids="${fe_pids:-$cur_fe_pids}"
+      ;;
+    *) echo "Operación cancelada."; return ;;
+  esac
+
+  echo ""
+  echo "  Nuevos límites propuestos:"
+  echo "    Backend  : RAM=${be_mem}  CPU=${be_cpu}  PIDs=${be_pids}"
+  echo "    Frontend : RAM=${fe_mem}  CPU=${fe_cpu}  PIDs=${fe_pids}"
+  if confirm_action "¿Guardar en .env y aplicar con 'docker compose up -d' (sin perder datos)?"; then
+    env_set "BACKEND_MEMORY_LIMIT" "$be_mem" || return
+    env_set "BACKEND_CPU_LIMIT" "$be_cpu" || return
+    env_set "BACKEND_PIDS_LIMIT" "$be_pids" || return
+    env_set "FRONTEND_MEMORY_LIMIT" "$fe_mem" || return
+    env_set "FRONTEND_CPU_LIMIT" "$fe_cpu" || return
+    env_set "FRONTEND_PIDS_LIMIT" "$fe_pids" || return
+    docker compose up -d || { echo "${C_RED}[ERROR] Falló docker compose up -d.${C_RESET}"; return; }
+    sleep 3
+    docker compose ps
+    echo "${C_GREEN}[OK] Límites de hardware actualizados y aplicados.${C_RESET}"
+  fi
+}
+
 # Bucle principal del menú
 while true; do
   print_header
   print_menu
-  read -r -p "${C_BOLD}Elige una opción [0-16]: ${C_RESET}" choice
+  read -r -p "${C_BOLD}Elige una opción [0-17]: ${C_RESET}" choice
   echo ""
   case "${choice:-}" in
     1)  action_deploy_full; pause_menu ;;
@@ -420,12 +479,13 @@ while true; do
     14) action_verify_backup; pause_menu ;;
     15) action_apply_migrations; pause_menu ;;
     16) action_rollback; pause_menu ;;
+    17) action_scale_resources; pause_menu ;;
     0|q|Q)
       echo "Saliendo del panel de control TecNM SSPP."
       exit 0
       ;;
     *)
-      echo "${C_YELLOW}Opción no válida: '${choice}'. Elige un número del 0 al 16.${C_RESET}"
+      echo "${C_YELLOW}Opción no válida: '${choice}'. Elige un número del 0 al 17.${C_RESET}"
       sleep 1
       ;;
   esac

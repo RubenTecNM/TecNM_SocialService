@@ -1088,7 +1088,7 @@ onBeforeUnmount(() => {
             <div>
               <h2 class="section-title">Plan de Contingencia ante Saturación de Límites</h2>
               <p class="section-subtitle">
-                Auto-protección activa: bloquea respaldos pesados si RAM &ge; 90%, PIDs &ge; 85% o disco libre &lt; 500 MB.
+                Auto-protección activa: compacta caché/GC automáticamente si RAM &ge; 85% (cada 10 min) y bloquea respaldos pesados si RAM &ge; 90%, PIDs &ge; 85% o disco libre &lt; 500 MB.
               </p>
             </div>
             <div class="toolbar-controls">
@@ -1124,11 +1124,11 @@ onBeforeUnmount(() => {
           </div>
 
           <details class="contingency-guide">
-            <summary>Ver procedimiento de escalamiento de hardware en servidor (.env + sspp-ctl.sh)</summary>
+            <summary>Ver procedimiento de escalamiento de hardware en 1 paso (sspp-ctl.sh)</summary>
             <ol class="guide-steps">
-              <li>Edita <code>.env</code> en el servidor e incrementa el recurso saturado: <code>BACKEND_MEMORY_LIMIT=768M</code> (o <code>1G</code>), <code>BACKEND_CPU_LIMIT=1.5</code>, <code>BACKEND_PIDS_LIMIT=256</code>.</li>
-              <li>Ejecuta <code>bash scripts/sspp-ctl.sh</code> y selecciona la <strong>opción 6 (Iniciar / Reiniciar contenedores)</strong> → <code>up -d</code> para aplicar los nuevos límites sin perder datos.</li>
-              <li>Verifica el consumo actualizado con la <strong>opción 8 (monitor-containers)</strong> o pulsando <em>Muestrear ahora</em> arriba.</li>
+              <li>Ejecuta <code>bash scripts/sspp-ctl.sh</code> en el servidor y selecciona la <strong>opción 17 (Ajustar límites de hardware)</strong>.</li>
+              <li>Elige un perfil preconfigurado (<em>Estándar</em>, <em>Cierre de periodo 768M/1.5vCPU</em> o <em>Alto tráfico 1G/2.0vCPU</em>) o valores personalizados; el script actualiza <code>.env</code> y aplica <code>docker compose up -d</code> automáticamente sin perder datos.</li>
+              <li>Verifica los nuevos límites pulsando <em>Muestrear ahora</em> arriba o con la <strong>opción 8</strong> del menú.</li>
             </ol>
           </details>
         </UiCard>

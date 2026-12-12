@@ -121,6 +121,7 @@ public sealed class ResourceMonitorService(
     ILogger<ResourceMonitorService> logger) : BackgroundService
 {
     private const long MinFreeDiskBytesForBackup = 500L * 1024 * 1024; // 500 MB
+    private static readonly TimeSpan AutoMitigationCooldown = TimeSpan.FromMinutes(10);
     private static readonly HttpClient PrometheusHttp = new() { Timeout = TimeSpan.FromSeconds(2) };
 
     private readonly object _sync = new();
@@ -128,6 +129,7 @@ public sealed class ResourceMonitorService(
 
     private SystemResourcesResponse? _latestSnapshot;
     private DateTimeOffset _prevSampleAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastAutoMitigationAt = DateTimeOffset.MinValue;
     private long? _prevCgroupCpuUsec;
     private TimeSpan? _prevProcCpuTime;
 
@@ -342,6 +344,40 @@ public sealed class ResourceMonitorService(
         lock (_sync)
         {
             _latestSnapshot = snapshot;
+        }
+
+        // Auto-mitigación automática si RAM >= 85% (con enfriamiento de 10 min)
+        if (notifyTransitions && memPercent is >= 85)
+        {
+            var shouldMitigate = false;
+            lock (_sync)
+            {
+                if (now - _lastAutoMitigationAt >= AutoMitigationCooldown)
+                {
+                    _lastAutoMitigationAt = now;
+                    shouldMitigate = true;
+                }
+            }
+
+            if (shouldMitigate)
+            {
+                try
+                {
+                    await using var mitigationScope = scopeFactory.CreateAsyncScope();
+                    var maintenance = mitigationScope.ServiceProvider.GetRequiredService<SystemMaintenanceService>();
+                    var freed = maintenance.ClearMemoryCacheAndCollect();
+                    logger.LogWarning(
+                        "Auto-mitigación de RAM ejecutada automáticamente ({RamPercent:F1}% >= 85%): {Before} -> {After} bytes ({Freed} bytes liberados).",
+                        memPercent,
+                        freed.WorkingSetBeforeBytes,
+                        freed.WorkingSetAfterBytes,
+                        freed.FreedBytes);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Error durante la auto-mitigación automática de RAM.");
+                }
+            }
         }
 
         if (notifyTransitions)

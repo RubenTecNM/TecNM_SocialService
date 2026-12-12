@@ -254,13 +254,13 @@ bash scripts/sspp-ctl.sh
 El script presenta un menú interactivo seguro (sin comandos destructivos como `docker compose down -v` ni `DROP DATABASE`) que envuelve a `deploy-server.sh`, `init-host-db.sh`, `grant-role.sh`, `backup-db.sh`, `verify-backup.sh`, `monitor-containers.sh` y `docker compose`:
 
 - **Encabezado de estado en vivo:** muestra la rama y commit Git actual, si `.env` está configurado, el puerto HTTPS publicado (`FRONTEND_PORT`), el estado del modo debug (`APP_DEBUG_ERRORS`) y el *health status* en tiempo real de `tecnm_backend` y `tecnm_frontend`.
-- **Menú organizado en 3 bloques (16 opciones):**
+- **Menú organizado en 3 bloques (17 opciones):**
 
 | Bloque | Opciones | Qué hace |
 | :--- | :---: | :--- |
 | **Despliegue y Control de Servicios** | `1–7` | **`1`** Despliegue inicial guiado (elige perfil `institutional` o `personal` y modo BD `host` o `docker`; genera `.env`, TLS, inicializa PG 19, compila, valida `--check-fonts`, importa plantillas y ajusta permisos de respaldos).<br>**`2`** Actualización completa segura (opcional `--dry-run`, respaldo previo, `git pull`, migraciones SQL y rebuild).<br>**`3` / `4`** Actualizar y recompilar solo Backend (incluye `--check-fonts`) o solo Frontend.<br>**`5`–`7`** Recompilar ambos, iniciar/reiniciar contenedores o detener de forma segura (`docker compose stop`). |
 | **Diagnóstico, Logs y Utilidades** | `8–11` | **`8`** Estado de contenedores, pruebas `/health` + `/api/health` y consumo CPU/RAM (`monitor-containers.sh`).<br>**`9`** Visor de logs en vivo (`Ctrl+C` regresa al menú) o último `logs/deploy_*.log`.<br>**`10`** Alternar `APP_DEBUG_ERRORS` (`true <-> false`) y reiniciar backend.<br>**`11`** Verificar fuentes PDF e importar plantillas/branding. |
-| **Base de Datos, Roles y Recuperación** | `12–16` | **`12`** Asignar/cambiar rol por correo institucional (`grant-role.sh`).<br>**`13`** Crear respaldo manual inmediato (BD + almacenamiento PDF).<br>**`14`** Simulacro DR del respaldo más reciente en contenedor efímero `postgres:19-alpine`.<br>**`15`** Aplicar migraciones SQL pendientes (`init-host-db.sh --apply-migrations`).<br>**`16`** Rollback guiado a un commit o tag anterior. |
+| **Base de Datos, Roles y Recuperación** | `12–17` | **`12`** Asignar/cambiar rol por correo institucional (`grant-role.sh`).<br>**`13`** Crear respaldo manual inmediato (BD + almacenamiento PDF).<br>**`14`** Simulacro DR del respaldo más reciente en contenedor efímero `postgres:19-alpine`.<br>**`15`** Aplicar migraciones SQL pendientes (`init-host-db.sh --apply-migrations`).<br>**`16`** Rollback guiado a un commit o tag anterior.<br>**`17`** Ajustar límites de hardware (RAM/CPU/PIDs) con perfiles listos y aplicar `docker compose up -d` automáticamente. |
 
 #### Puesta en marcha inicial desde el menú
 
