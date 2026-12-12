@@ -74,6 +74,38 @@ static class SystemAdminChecks
             var realPurge = catalog.Purge(new PurgeBackupsRequest(RetentionDays: 28, DryRun: false));
             Check(!realPurge.DryRun && realPurge.AffectedFilesCount == 1 && !File.Exists(sampleArchive) && !File.Exists($"{sampleArchive}.sha256"),
                 "Purge real must delete expired backup and its .sha256 file.");
+
+            // 3. Verificar lectura simulada de cgroups v2
+            var cgroupDir = Path.Combine(tempDir, "cgroup");
+            Directory.CreateDirectory(cgroupDir);
+            File.WriteAllText(Path.Combine(cgroupDir, "memory.current"), "419430400\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "memory.max"), "536870912\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "memory.events"), "low 0\nhigh 0\noom 1\noom_kill 0\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "cpu.max"), "100000 100000\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "cpu.stat"), "usage_usec 2500000\nnr_throttled 4\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "pids.current"), "42\n");
+            File.WriteAllText(Path.Combine(cgroupDir, "pids.max"), "128\n");
+
+            var cg = CgroupReader.Read(cgroupDir);
+            Check(cg.Detected
+                  && cg.MemoryCurrentBytes == 419430400
+                  && cg.MemoryMaxBytes == 536870912
+                  && cg.OomEventsCount == 1
+                  && cg.CpuLimitCores == 1.0
+                  && cg.CpuThrottledPeriods == 4
+                  && cg.PidsCurrent == 42
+                  && cg.PidsMax == 128,
+                "CgroupReader must parse Linux cgroups v2 files accurately.");
+
+            // 4. Verificar guardia anti-OOM
+            var (_, blockedOk, _) = ResourceMonitorService.EvaluateGuardAndStatus(60, 40, 2L * 1024 * 1024 * 1024);
+            Check(!blockedOk, "Backup guard must allow backups under normal resources.");
+
+            var (_, blockedRam, reasonRam) = ResourceMonitorService.EvaluateGuardAndStatus(91.5, 40, 2L * 1024 * 1024 * 1024);
+            Check(blockedRam && !string.IsNullOrWhiteSpace(reasonRam), "Backup guard must block when RAM >= 90%.");
+
+            var (_, blockedDisk, reasonDisk) = ResourceMonitorService.EvaluateGuardAndStatus(50, 30, 100L * 1024 * 1024);
+            Check(blockedDisk && !string.IsNullOrWhiteSpace(reasonDisk), "Backup guard must block when free disk < 500 MB.");
         }
         finally
         {

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using TecNM.Api.Core.Exceptions;
 using TecNM.Api.Core.Security;
@@ -12,7 +14,8 @@ public sealed class SystemMaintenanceService(
     TecNMReadOnlyDbContext readDb,
     IConfiguration configuration,
     IWebHostEnvironment environment,
-    DocumentReviewPresenceRegistry presenceRegistry)
+    DocumentReviewPresenceRegistry presenceRegistry,
+    IMemoryCache memoryCache)
 {
     public async Task<SystemMaintenanceResponse> GetMaintenanceSummaryAsync(CancellationToken ct)
     {
@@ -36,8 +39,7 @@ public sealed class SystemMaintenanceService(
                 const string migSql = """
                     SELECT filename, checksum_sha256, applied_at, applied_by
                     FROM schema_migrations
-                    ORDER BY applied_at DESC, filename DESC
-                    LIMIT 50;
+                    ORDER BY applied_at DESC, filename DESC;
                     """;
                 await using var migCmd = new NpgsqlCommand(migSql, conn);
                 await using var reader = await migCmd.ExecuteReaderAsync(ct);
@@ -58,8 +60,7 @@ public sealed class SystemMaintenanceService(
                     pg_total_relation_size(relid)::bigint AS total_bytes
                 FROM pg_stat_user_tables
                 WHERE schemaname = 'public'
-                ORDER BY total_bytes DESC, relname ASC
-                LIMIT 15;
+                ORDER BY total_bytes DESC, relname ASC;
                 """;
             await using (var tblCmd = new NpgsqlCommand(tablesSql, conn))
             await using (var reader = await tblCmd.ExecuteReaderAsync(ct))
@@ -149,6 +150,27 @@ public sealed class SystemMaintenanceService(
                 ct);
 
         return new RevokeSessionsResponse(affected, DateTimeOffset.UtcNow);
+    }
+
+    public ClearCacheResponse ClearMemoryCacheAndCollect()
+    {
+        using var proc = Process.GetCurrentProcess();
+        var before = proc.WorkingSet64;
+
+        if (memoryCache is MemoryCache concreteCache)
+        {
+            concreteCache.Compact(1.0);
+        }
+
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+        proc.Refresh();
+        var after = proc.WorkingSet64;
+        var freed = Math.Max(0, before - after);
+
+        return new ClearCacheResponse(before, after, freed, DateTimeOffset.UtcNow);
     }
 
     private static string NormalizeRelativePath(string path) =>

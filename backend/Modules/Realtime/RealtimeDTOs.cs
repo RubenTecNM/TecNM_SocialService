@@ -2,6 +2,8 @@ namespace TecNM.Api.Modules.Realtime;
 
 public static class RealtimeGroups
 {
+    public const string Admin = "staff:admin";
+
     public static string User(long userId) => $"user:{userId}";
 
     public static string Staff(string tramiteType) =>

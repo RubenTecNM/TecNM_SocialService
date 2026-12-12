@@ -17,6 +17,7 @@ public sealed class BackupJobCoordinator(
     IConfiguration configuration,
     IOptions<BackupOptions> backupOptions,
     IWebHostEnvironment environment,
+    ResourceMonitorService resourceMonitor,
     ILogger<BackupJobCoordinator> logger)
 {
     private readonly SemaphoreSlim _executionLock = new(1, 1);
@@ -70,6 +71,13 @@ public sealed class BackupJobCoordinator(
             {
                 ["notes"] = ["Las notas no pueden superar 500 caracteres."]
             });
+        }
+
+        if (!request.Force && !resourceMonitor.CheckCanRunBackup(out var guardReason))
+        {
+            throw new ExternalServiceException(
+                "system.resources_constrained",
+                guardReason ?? "Los recursos del contenedor se encuentran en nivel crítico. Libera recursos o fuerza el respaldo bajo tu responsabilidad.");
         }
 
         var opts = backupOptions.Value;

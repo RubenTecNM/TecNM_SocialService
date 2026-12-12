@@ -23,6 +23,11 @@ public sealed class SsppHub(
         }
 
         var roles = GetRoles();
+        if (roles.Contains("admin"))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeGroups.Admin);
+        }
+
         var staffTypes = GetAuthorizedStaffTypes(roles);
         foreach (var tramiteType in staffTypes)
         {

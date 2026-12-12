@@ -14,7 +14,8 @@ Proveer actualización reactiva en tiempo real entre estudiantes, personal de Vi
   - `user:{userId}`: todo usuario autenticado recibe únicamente eventos dirigidos a su propia cuenta.
   - `staff:social_service`: roles `department_head` y `social_service_officer`.
   - `staff:internship`: roles `department_head` y `internship_coordinator`.
-  - `staff:general`: roles `department_head`, `social_service_officer` e `internship_coordinator`.
+  - `staff:general`: roles `admin`, `department_head`, `social_service_officer` e `internship_coordinator`.
+  - `staff:admin`: exclusivo del rol `admin` para alertas operativas de recursos de hardware (`system.resource_alert`).
 - Ningún cliente puede elegir arbitrariamente a qué grupo unirse; el servidor calcula los grupos exclusivamente a partir de los claims verificados de la sesión.
 
 ---
@@ -48,6 +49,7 @@ Emitido únicamente **después** de confirmar la transacción en PostgreSQL (`Sa
 3. **`document.deleted`:** enviado a `staff:{tramiteType}` (`silent: true`) para retirar de inmediato documentos pendientes eliminados por el alumno.
 4. **`tramite.updated`:** enviado al abrir solicitud (`CreateAsync`) hacia `staff:{tramiteType}`, y en cambios administrativos de etapa/folio (`approved`, `accepted`, `active`, `completed_pending_review`, `released`, `cancelled`, `non_compliant`, envío de acta) tanto a `user:{studentUserId}` como a `staff:{tramiteType}`.
 5. **`quality.pnc_updated`:** enviado a `staff:{tramiteType}` al registrar, actualizar o cambiar estatus de un Producto No Conforme (PNC).
+6. **`system.resource_alert`:** enviado exclusivamente a `staff:admin` cuando un recurso de hardware (RAM, CPU, PIDs, disco o conexiones PostgreSQL) cambia entre estados `ok`, `warning` y `critical`.
 
 ---
 

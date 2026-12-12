@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TecNM.Api.Core.Http;
 using TecNM.Api.Core.Security;
 
 namespace TecNM.Api.Modules.SystemAdmin;
@@ -12,11 +13,26 @@ public sealed class SystemController(
     BackupCatalogService backupCatalog,
     SystemHealthService healthService,
     SystemMaintenanceService maintenanceService,
+    ResourceMonitorService resourceMonitor,
     ICurrentUser currentUser) : ControllerBase
 {
     [HttpGet("backups")]
     public async Task<ActionResult<BackupsOverviewResponse>> GetBackups(CancellationToken ct) =>
         Ok(await backupCatalog.GetOverviewAsync(ct));
+
+    [HttpGet("backups/runs")]
+    public async Task<ActionResult<PagedResponse<BackupRunItemResponse>>> GetBackupRuns(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? scope = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? search = null,
+        [FromQuery] DateTimeOffset? from = null,
+        [FromQuery] DateTimeOffset? to = null,
+        CancellationToken ct = default) =>
+        Ok(await backupCatalog.GetRunsPagedAsync(
+            new BackupRunsFilterQuery(page, pageSize, scope, status, search, from, to),
+            ct));
 
     [HttpGet("backups/status")]
     public ActionResult<BackupJobStatusResponse> GetBackupStatus() =>
@@ -64,6 +80,12 @@ public sealed class SystemController(
     public async Task<ActionResult<SystemHealthResponse>> GetHealth(CancellationToken ct) =>
         Ok(await healthService.GetHealthAsync(ct));
 
+    [HttpGet("resources")]
+    public async Task<ActionResult<SystemResourcesResponse>> GetResources(
+        [FromQuery] bool refresh = false,
+        CancellationToken ct = default) =>
+        Ok(await resourceMonitor.GetSnapshotAsync(refresh, ct));
+
     [HttpGet("maintenance")]
     public async Task<ActionResult<SystemMaintenanceResponse>> GetMaintenance(CancellationToken ct) =>
         Ok(await maintenanceService.GetMaintenanceSummaryAsync(ct));
@@ -75,4 +97,8 @@ public sealed class SystemController(
     [HttpPost("maintenance/revoke-sessions")]
     public async Task<ActionResult<RevokeSessionsResponse>> RevokeOtherSessions(CancellationToken ct) =>
         Ok(await maintenanceService.RevokeAllOtherSessionsAsync(currentUser, ct));
+
+    [HttpPost("maintenance/clear-cache")]
+    public ActionResult<ClearCacheResponse> ClearCache() =>
+        Ok(maintenanceService.ClearMemoryCacheAndCollect());
 }

@@ -57,6 +57,13 @@ public interface IRealtimeNotifier
         string status,
         long? actorUserId,
         CancellationToken cancellationToken = default);
+
+    Task NotifySystemResourceAlertAsync(
+        string code,
+        string severity,
+        string title,
+        string message,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class NullRealtimeNotifier : IRealtimeNotifier
@@ -72,6 +79,8 @@ public sealed class NullRealtimeNotifier : IRealtimeNotifier
     public Task NotifyTramiteUpdatedAsync(long studentId, string tramiteType, long tramiteId, string status, string staffTitle, string staffSummary, string? studentTitle, string? studentMessage, string tone, long? actorUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task NotifyNonConformanceUpdatedAsync(long studentId, string tramiteType, long tramiteId, string incidentCode, string status, long? actorUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task NotifySystemResourceAlertAsync(string code, string severity, string title, string message, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 public sealed class SignalRRealtimeNotifier(
@@ -352,6 +361,47 @@ public sealed class SignalRRealtimeNotifier(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "SignalR notification failed for quality.pnc_updated {IncidentCode}.", incidentCode);
+        }
+    }
+
+    public async Task NotifySystemResourceAlertAsync(
+        string code,
+        string severity,
+        string title,
+        string message,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var tone = severity switch
+            {
+                "critical" => "danger",
+                "warning" => "warning",
+                _ => "success"
+            };
+
+            var payload = new RealtimeEventPayload(
+                EventType: "system.resource_alert",
+                TramiteType: "general",
+                TramiteId: null,
+                StudentId: 0,
+                DocumentId: null,
+                DocumentCode: code,
+                Status: severity,
+                Title: title,
+                Message: message,
+                Tone: tone,
+                Silent: false,
+                ActorUserId: null,
+                OccurredAt: clock.GetUtcNow());
+
+            await hubContext.Clients
+                .Group(RealtimeGroups.Admin)
+                .SendAsync("SsppEvent", payload, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "SignalR notification failed for system.resource_alert {Code}.", code);
         }
     }
 

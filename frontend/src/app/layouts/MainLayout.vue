@@ -4,6 +4,7 @@ import { RouterView, useRoute } from 'vue-router'
 import { LogoutButton } from '../../modules/auth'
 import { sessionUser } from '../../shared/composables/useSession'
 import {
+  activeSystemAlertCodes,
   onRealtimeEvent,
   realtimeConnected,
   startRealtime,
@@ -86,7 +87,8 @@ const dynamicSidebarItems = computed(() => {
   if (roles.length === 0) {
     return [{ label: 'Panel Principal', to: '/', icon: 'dashboard' as const }]
   }
-  return getSidebarNavigationForRoles(roles)
+  const alertCount = Object.keys(activeSystemAlertCodes.value).length
+  return getSidebarNavigationForRoles(roles, alertCount)
 })
 
 const roleDisplay = computed(() => {

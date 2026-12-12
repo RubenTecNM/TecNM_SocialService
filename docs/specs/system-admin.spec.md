@@ -49,17 +49,20 @@ Auditada mediante `trg_audit_system_backup_runs` (`fn_audit_row_change()`).
 
 | Método y ruta | Respuesta | Descripción |
 | :--- | :--- | :--- |
-| `GET /api/system/backups` | `200 BackupsOverviewResponse` | Estado del job activo, configuración de retención/herramientas, historial `system_backup_runs` y catálogo unificado de archivos físicos (`logical/` + `storage/`, origen `ui` o `cli`). |
+| `GET /api/system/backups` | `200 BackupsOverviewResponse` | Estado del job activo, configuración de retención/herramientas y catálogo unificado de archivos físicos (`logical/` + `storage/`, origen `ui` o `cli`). |
+| `GET /api/system/backups/runs` | `200 PagedResponse<BackupRunItemResponse>` | Historial paginado de `system_backup_runs` con filtros `page`, `pageSize`, `scope`, `status`, `search`, `from` y `to`. |
 | `GET /api/system/backups/status` | `200 BackupJobStatusResponse` | Estado en vivo del respaldo en curso (o inactivo). |
-| `POST /api/system/backups` | `202 BackupJobStatusResponse` / `409` | Inicia respaldo en segundo plano (`{ scope: "database" | "storage" | "full", notes?: string }`). |
+| `POST /api/system/backups` | `202 BackupJobStatusResponse` / `409` / `503` | Inicia respaldo en segundo plano (`{ scope, notes?, force? }`). Responde `503 system.resources_constrained` si RAM `>= 90%`, PIDs `>= 85%` o disco libre `< 500 MB`, salvo `force: true`. |
 | `POST /api/system/backups/{kind}/{fileName}/verify` | `200 BackupVerificationResponse` | Verifica checksum `.sha256` y, en `.dump`, ejecuta `pg_restore --list`. |
 | `GET /api/system/backups/{kind}/{fileName}/download` | `200 application/octet-stream` | Descarga segura del archivo de respaldo. |
 | `DELETE /api/system/backups/{kind}/{fileName}` | `204 No Content` | Elimina el archivo físico y su `.sha256` asociado. |
 | `POST /api/system/backups/purge` | `200 PurgeBackupsResponse` | Evalúa (`dryRun: true`) o elimina (`dryRun: false`) respaldos más antiguos que `retentionDays` (mínimo `1`, máximo `3650`). |
 | `GET /api/system/health` | `200 SystemHealthResponse` | Estado de PostgreSQL 19, réplica, uso de disco/almacenamiento, integraciones externas, herramientas `pg_dump`/`pg_restore`, runtime .NET y fuentes PDF. |
-| `GET /api/system/maintenance` | `200 SystemMaintenanceResponse` | Migraciones SQL aplicadas (`schema_migrations`), tamaño/filas de tablas críticas y revisores activos en SignalR. |
-| `POST /api/system/maintenance/storage-integrity` | `200 StorageIntegrityReportResponse` | Cruza `expedient_documents.file_path` (activos) contra archivos en `Storage:RootPath` y reporta faltantes y huérfanos. |
+| `GET /api/system/resources` | `200 SystemResourcesResponse` | Métricas de hardware vs límites (cgroups v2 / runtime, disco, conexiones BD, Prometheus opcional), alertas activas y plan de contingencia. |
+| `GET /api/system/maintenance` | `200 SystemMaintenanceResponse` | Migraciones SQL aplicadas (`schema_migrations`), tamaño/filas de todas las tablas de `public` y revisores activos en SignalR. |
+| `POST /api/system/maintenance/storage-integrity` | `200 StorageIntegrityReportResponse` | Cruza `expedient_documents.storage_path` (activos) contra archivos en `Storage:RootPath` y reporta faltantes y huérfanos. |
 | `POST /api/system/maintenance/revoke-sessions` | `200 RevokeSessionsResponse` | Incrementa `users.session_version` para todos los usuarios activos excepto el administrador solicitante. |
+| `POST /api/system/maintenance/clear-cache` | `200 ClearCacheResponse` | Compacta `IMemoryCache` y ejecuta recolección de memoria GC para mitigar picos de RAM. |
 
 ---
 

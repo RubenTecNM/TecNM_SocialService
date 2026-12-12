@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TecNM.Api.Core.Exceptions;
+using TecNM.Api.Core.Http;
 using TecNM.Api.Data;
 
 namespace TecNM.Api.Modules.SystemAdmin;
@@ -90,6 +91,68 @@ public sealed partial class BackupCatalogService(
             totalStorageBytes,
             orderedArtifacts,
             runDtos);
+    }
+
+    public async Task<PagedResponse<BackupRunItemResponse>> GetRunsPagedAsync(
+        BackupRunsFilterQuery query,
+        CancellationToken ct)
+    {
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var q = readDb.SystemBackupRuns.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(query.Scope))
+        {
+            var scope = query.Scope.Trim().ToLowerInvariant();
+            q = q.Where(r => r.Scope == scope);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            var status = query.Status.Trim().ToLowerInvariant();
+            q = q.Where(r => r.Status == status);
+        }
+
+        if (query.From.HasValue)
+        {
+            q = q.Where(r => r.StartedAt >= query.From.Value);
+        }
+
+        if (query.To.HasValue)
+        {
+            q = q.Where(r => r.StartedAt <= query.To.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{query.Search.Trim()}%";
+            q = q.Where(r =>
+                (r.DatabaseFileName != null && EF.Functions.ILike(r.DatabaseFileName, pattern))
+                || (r.StorageFileName != null && EF.Functions.ILike(r.StorageFileName, pattern))
+                || (r.TriggeredByUsername != null && EF.Functions.ILike(r.TriggeredByUsername, pattern))
+                || (r.Notes != null && EF.Functions.ILike(r.Notes, pattern))
+                || (r.ErrorMessage != null && EF.Functions.ILike(r.ErrorMessage, pattern)));
+        }
+
+        return await q
+            .OrderByDescending(r => r.StartedAt)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new BackupRunItemResponse(
+                r.Id,
+                r.Scope,
+                r.Status,
+                r.DatabaseFileName,
+                r.DatabaseSizeBytes,
+                r.StorageFileName,
+                r.StorageSizeBytes,
+                r.Notes,
+                r.ErrorMessage,
+                r.StartedAt,
+                r.CompletedAt,
+                r.DurationMs,
+                r.TriggeredByUsername))
+            .ToPagedResponseAsync(page, pageSize, ct);
     }
 
     public Task<(Stream Stream, string FileName)> OpenDownloadAsync(string kind, string fileName)

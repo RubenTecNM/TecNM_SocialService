@@ -1,6 +1,15 @@
 namespace TecNM.Api.Modules.SystemAdmin;
 
-public sealed record CreateBackupRequest(string Scope, string? Notes);
+public sealed record CreateBackupRequest(string Scope, string? Notes, bool Force = false);
+
+public sealed record BackupRunsFilterQuery(
+    int Page = 1,
+    int PageSize = 10,
+    string? Scope = null,
+    string? Status = null,
+    string? Search = null,
+    DateTimeOffset? From = null,
+    DateTimeOffset? To = null);
 
 public sealed record BackupJobStatusResponse(
     bool IsRunning,
@@ -173,3 +182,52 @@ public sealed record StorageIntegrityReportResponse(
 public sealed record RevokeSessionsResponse(
     int AffectedUsersCount,
     DateTimeOffset RevokedAtUtc);
+
+public sealed record ClearCacheResponse(
+    long WorkingSetBeforeBytes,
+    long WorkingSetAfterBytes,
+    long FreedBytes,
+    DateTimeOffset ExecutedAtUtc);
+
+public sealed record ResourceGaugeResponse(
+    string Code,
+    string Label,
+    string Unit,
+    double CurrentValue,
+    double? LimitValue,
+    double? UsagePercent,
+    int WarningThresholdPercent,
+    int CriticalThresholdPercent,
+    string Status,
+    string Detail);
+
+public sealed record ResourceAlertResponse(
+    string Code,
+    string Resource,
+    string Severity,
+    double UsagePercent,
+    string Title,
+    string Message,
+    IReadOnlyList<string> RecommendedActions,
+    DateTimeOffset DetectedAtUtc);
+
+public sealed record ExternalContainerMetricResponse(
+    string ContainerName,
+    double? MemoryUsageBytes,
+    double? MemoryLimitBytes,
+    double? MemoryPercent,
+    double? CpuPercent,
+    string Status);
+
+public sealed record SystemResourcesResponse(
+    DateTimeOffset SampledAtUtc,
+    string SourceMode,
+    bool CgroupsDetected,
+    bool PrometheusConnected,
+    bool BackupGuardBlocked,
+    string? BackupGuardReason,
+    long CpuThrottledPeriods,
+    long OomEventsCount,
+    IReadOnlyList<ResourceGaugeResponse> Gauges,
+    IReadOnlyList<ResourceAlertResponse> ActiveAlerts,
+    IReadOnlyList<ExternalContainerMetricResponse> ExternalContainers);

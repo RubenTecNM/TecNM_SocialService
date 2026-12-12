@@ -181,3 +181,75 @@ export interface RevokeSessionsResult {
   affectedUsersCount: number
   revokedAtUtc: string
 }
+
+export interface ClearCacheResult {
+  workingSetBeforeBytes: number
+  workingSetAfterBytes: number
+  freedBytes: number
+  executedAtUtc: string
+}
+
+export interface PagedBackupRunsResponse {
+  items: BackupRunItem[]
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+}
+
+export interface BackupRunsQuery {
+  page?: number
+  pageSize?: number
+  scope?: string
+  status?: string
+  search?: string
+  from?: string
+  to?: string
+}
+
+export interface ResourceGauge {
+  code: string
+  label: string
+  unit: 'bytes' | 'percent' | 'count'
+  currentValue: number
+  limitValue: number | null
+  usagePercent: number | null
+  warningThresholdPercent: number
+  criticalThresholdPercent: number
+  status: 'ok' | 'warning' | 'critical' | 'unknown'
+  detail: string
+}
+
+export interface ResourceAlert {
+  code: string
+  resource: string
+  severity: 'warning' | 'critical'
+  usagePercent: number
+  title: string
+  message: string
+  recommendedActions: string[]
+  detectedAtUtc: string
+}
+
+export interface ExternalContainerMetric {
+  containerName: string
+  memoryUsageBytes: number | null
+  memoryLimitBytes: number | null
+  memoryPercent: number | null
+  cpuPercent: number | null
+  status: 'ok' | 'warning' | 'critical'
+}
+
+export interface SystemResources {
+  sampledAtUtc: string
+  sourceMode: string
+  cgroupsDetected: boolean
+  prometheusConnected: boolean
+  backupGuardBlocked: boolean
+  backupGuardReason: string | null
+  cpuThrottledPeriods: number
+  oomEventsCount: number
+  gauges: ResourceGauge[]
+  activeAlerts: ResourceAlert[]
+  externalContainers: ExternalContainerMetric[]
+}

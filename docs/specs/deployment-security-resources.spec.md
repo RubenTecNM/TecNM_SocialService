@@ -134,3 +134,15 @@ Para auditoría inmediata o ejecución programada (cron / Task Scheduler) sin co
 - **Linux / macOS (Bash):** `./scripts/monitor-containers.sh [--cpu-threshold 85] [--mem-threshold 85]`
 
 Reportan por contenedor: estado, healthcheck, CPU%, RAM usada vs límite, PIDs, reinicios y bandera `OOMKilled`. Retornan código de salida `1` si algún contenedor supera umbrales, presenta `OOMKilled=true`, no está `running` o está `unhealthy`.
+
+---
+
+## 4. Plan de Contingencia y Degradación Controlada ante Límites de Recursos
+
+Para evitar caídas silenciosas o reinicios por `OOMKilled`, `ResourceMonitorService` evalúa cada `30 s` los límites de cgroups v2 (`memory.max`, `cpu.max`, `pids.max`), el disco y las conexiones PostgreSQL (más métricas opcionales de Prometheus si `Monitoring__PrometheusUrl` está configurado):
+
+| Nivel | Umbrales | Acción Automática del Backend | Mitigación del Administrador (`/system` y `sspp-ctl.sh`) |
+| :--- | :--- | :--- | :--- |
+| **Normal** | RAM/CPU/PIDs/BD `< 75%`, Disco `< 80%` | Operación estándar. | Sin alertas. |
+| **Preventivo (`warning`)** | RAM/CPU `75%–84%`, PIDs/BD `75%–89%`, Disco `80%–89%` | Registra advertencia en logs y emite evento SignalR `system.resource_alert` al grupo exclusivo `staff:admin`. | Revisar operaciones concurrentes; purgar respaldos antiguos en `/system` si es disco; planificar incremento en `.env`. |
+| **Crítico (`critical`)** | RAM/CPU `>= 85%`, PIDs/BD/Disco `>= 90%` | **Auto-protección anti-OOM:** bloquea nuevos respaldos bajo demanda (`503 system.resources_constrained`) si RAM `>= 90%`, PIDs `>= 85%` o disco libre `< 500 MB` (anulable solo con `force: true`); emite alerta crítica vía SignalR a `staff:admin`. | 1) Ejecutar **Liberar caché / GC** (`POST /api/system/maintenance/clear-cache`).<br>2) Purgar respaldos vencidos o cerrar sesiones inactivas.<br>3) Ajustar `BACKEND_MEMORY_LIMIT`, `BACKEND_CPU_LIMIT` o `BACKEND_PIDS_LIMIT` en `.env` y reiniciar vía `bash scripts/sspp-ctl.sh` (opción `6`). |

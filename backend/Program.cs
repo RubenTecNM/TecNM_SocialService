@@ -198,6 +198,8 @@ builder.Services.AddScoped<AuditLogsService>();
 builder.Services.AddScoped<AuditRecordsService>();
 builder.Services.AddScoped<ReportsService>();
 builder.Services.AddScoped<IntegrationService>();
+builder.Services.AddSingleton<ResourceMonitorService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ResourceMonitorService>());
 builder.Services.AddSingleton<BackupJobCoordinator>();
 builder.Services.AddScoped<BackupCatalogService>();
 builder.Services.AddScoped<SystemHealthService>();

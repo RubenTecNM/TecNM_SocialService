@@ -12,9 +12,10 @@ export type RealtimeEventType =
   | 'document.deleted'
   | 'tramite.updated'
   | 'quality.pnc_updated'
+  | 'system.resource_alert'
 
 export type RealtimeTramiteType = 'social_service' | 'internship' | 'general'
-export type RealtimeTone = 'info' | 'success' | 'warning'
+export type RealtimeTone = 'info' | 'success' | 'warning' | 'danger'
 
 export interface RealtimeEventPayload {
   eventType: RealtimeEventType
@@ -44,6 +45,11 @@ type RealtimeListener = (event: RealtimeEventPayload) => void
 
 export const realtimeConnected = ref(false)
 export const activeReviewers = ref<Record<number, DocumentReviewLock>>({})
+export const activeSystemAlertCodes = ref<Record<string, 'warning' | 'critical'>>({})
+
+export function setSystemAlertCodes(codes: Record<string, 'warning' | 'critical'>): void {
+  activeSystemAlertCodes.value = { ...codes }
+}
 
 const listeners = new Set<RealtimeListener>()
 const locksByType: Record<string, DocumentReviewLock[]> = {
@@ -83,6 +89,16 @@ function ensureConnection(): HubConnection {
     .build()
 
   hub.on('SsppEvent', (payload: RealtimeEventPayload) => {
+    if (payload.eventType === 'system.resource_alert' && payload.documentCode) {
+      const next = { ...activeSystemAlertCodes.value }
+      if (payload.status === 'warning' || payload.status === 'critical') {
+        next[payload.documentCode] = payload.status
+      } else {
+        delete next[payload.documentCode]
+      }
+      activeSystemAlertCodes.value = next
+    }
+
     for (const listener of listeners) {
       try {
         listener(payload)

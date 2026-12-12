@@ -11,28 +11,37 @@ import {
   UiMetric,
   UiPageHeader,
 } from '../../../shared/components'
+import { onRealtimeEvent, setSystemAlertCodes } from '../../../shared/composables/useRealtime'
 import {
   checkStorageIntegrity,
+  clearSystemCache,
   deleteBackupFile,
   downloadBackupFile,
   getBackupJobStatus,
+  getBackupRuns,
   getBackupsOverview,
   getSystemHealth,
   getSystemMaintenance,
+  getSystemResources,
   purgeBackups,
   revokeOtherSessions,
   startBackup,
   verifyBackup,
 } from '../api/systemApi'
+import SystemDateFilter, { type DateFilterValue } from '../components/SystemDateFilter.vue'
+import SystemTablePagination from '../components/SystemTablePagination.vue'
 import type {
   BackupArtifactItem,
+  BackupRunItem,
   BackupScope,
   BackupsOverview,
   BackupVerificationResult,
   PurgeBackupsResult,
+  ResourceGauge,
   StorageIntegrityReport,
   SystemHealth,
   SystemMaintenance,
+  SystemResources,
 } from '../types/system'
 
 type ActiveTab = 'backups' | 'health' | 'maintenance'
@@ -40,16 +49,33 @@ type ActiveTab = 'backups' | 'health' | 'maintenance'
 const activeTab = ref<ActiveTab>('backups')
 const feedback = ref<{ tone: 'success' | 'danger' | 'info' | 'warning'; text: string } | null>(null)
 
-// --- Respaldos ---
+// --- Respaldos (Archivos) ---
 const backups = ref<BackupsOverview | null>(null)
 const backupsLoading = ref(false)
 const backupsError = ref('')
 const kindFilter = ref<'all' | 'logical' | 'storage'>('all')
 const sourceFilter = ref<'all' | 'ui' | 'cli'>('all')
+const artifactSearch = ref('')
+const artifactDate = ref<DateFilterValue>({ preset: 'all', from: '', to: '' })
+const artifactPage = ref(1)
+const artifactPageSize = ref(10)
+
+// --- Historial de Ejecuciones (Paginado en servidor) ---
+const runsItems = ref<BackupRunItem[]>([])
+const runsLoading = ref(false)
+const runsTotalCount = ref(0)
+const runsPage = ref(1)
+const runsPageSize = ref(10)
+const runsScope = ref('')
+const runsStatus = ref('')
+const runsSearch = ref('')
+const runsDate = ref<DateFilterValue>({ preset: 'all', from: '', to: '' })
+let runsDebounce: ReturnType<typeof setTimeout> | null = null
 
 const createDialogOpen = ref(false)
 const createScope = ref<BackupScope>('full')
 const createNotes = ref('')
+const createForce = ref(false)
 const createSubmitting = ref(false)
 
 const verifyingKey = ref<string | null>(null)
@@ -73,12 +99,15 @@ const purgeLoading = ref(false)
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
-// --- Salud ---
+// --- Salud y Recursos de Hardware ---
 const health = ref<SystemHealth | null>(null)
 const healthLoading = ref(false)
 const healthError = ref('')
+const resources = ref<SystemResources | null>(null)
+const resourcesLoading = ref(false)
+const clearCacheLoading = ref(false)
 
-// --- Mantenimiento ---
+// --- Mantenimiento (Tablas paginadas y filtrables) ---
 const maintenance = ref<SystemMaintenance | null>(null)
 const maintenanceLoading = ref(false)
 const maintenanceError = ref('')
@@ -87,13 +116,104 @@ const integrityLoading = ref(false)
 const revokeDialogOpen = ref(false)
 const revokeSubmitting = ref(false)
 
+const locksSearch = ref('')
+const locksPage = ref(1)
+const locksPageSize = ref(5)
+
+const tablesSearch = ref('')
+const tablesPage = ref(1)
+const tablesPageSize = ref(10)
+
+const migrationsSearch = ref('')
+const migrationsDate = ref<DateFilterValue>({ preset: 'all', from: '', to: '' })
+const migrationsPage = ref(1)
+const migrationsPageSize = ref(10)
+
+function toUtcRangeIso(filter: DateFilterValue): { from?: string; to?: string } {
+  const res: { from?: string; to?: string } = {}
+  if (filter.from) {
+    res.from = new Date(`${filter.from}T00:00:00`).toISOString()
+  }
+  if (filter.to) {
+    res.to = new Date(`${filter.to}T23:59:59.999`).toISOString()
+  }
+  return res
+}
+
+function matchesDateFilter(iso: string, filter: DateFilterValue): boolean {
+  if (filter.preset === 'all' || (!filter.from && !filter.to)) return true
+  const ts = new Date(iso).getTime()
+  if (Number.isNaN(ts)) return true
+  if (filter.from) {
+    const start = new Date(`${filter.from}T00:00:00`).getTime()
+    if (ts < start) return false
+  }
+  if (filter.to) {
+    const end = new Date(`${filter.to}T23:59:59.999`).getTime()
+    if (ts > end) return false
+  }
+  return true
+}
+
 const filteredArtifacts = computed(() => {
   if (!backups.value) return []
+  const q = artifactSearch.value.trim().toLowerCase()
   return backups.value.artifacts.filter((item) => {
     if (kindFilter.value !== 'all' && item.kind !== kindFilter.value) return false
     if (sourceFilter.value !== 'all' && item.source !== sourceFilter.value) return false
+    if (!matchesDateFilter(item.createdAtUtc, artifactDate.value)) return false
+    if (q) {
+      const hay = `${item.fileName} ${item.notes || ''} ${item.triggeredByUsername || ''}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
     return true
   })
+})
+
+const pagedArtifacts = computed(() => {
+  const start = (artifactPage.value - 1) * artifactPageSize.value
+  return filteredArtifacts.value.slice(start, start + artifactPageSize.value)
+})
+
+const filteredLocks = computed(() => {
+  const list = maintenance.value?.activeReviewLocks ?? []
+  const q = locksSearch.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((l) =>
+    `${l.documentId} ${l.tramiteType} ${l.reviewerName}`.toLowerCase().includes(q),
+  )
+})
+
+const pagedLocks = computed(() => {
+  const start = (locksPage.value - 1) * locksPageSize.value
+  return filteredLocks.value.slice(start, start + locksPageSize.value)
+})
+
+const filteredTables = computed(() => {
+  const list = maintenance.value?.topTables ?? []
+  const q = tablesSearch.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((t) => t.tableName.toLowerCase().includes(q))
+})
+
+const pagedTables = computed(() => {
+  const start = (tablesPage.value - 1) * tablesPageSize.value
+  return filteredTables.value.slice(start, start + tablesPageSize.value)
+})
+
+const filteredMigrations = computed(() => {
+  const list = maintenance.value?.migrations ?? []
+  const q = migrationsSearch.value.trim().toLowerCase()
+  return list.filter((m) => {
+    if (!matchesDateFilter(m.appliedAt, migrationsDate.value)) return false
+    if (q && !`${m.filename} ${m.appliedBy}`.toLowerCase().includes(q)) return false
+    return true
+  })
+})
+
+const pagedMigrations = computed(() => {
+  const start = (migrationsPage.value - 1) * migrationsPageSize.value
+  return filteredMigrations.value.slice(start, start + migrationsPageSize.value)
 })
 
 const latestLogical = computed(() =>
@@ -130,6 +250,24 @@ function formatBytes(bytes: number | null | undefined): string {
     idx++
   }
   return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[idx]}`
+}
+
+function formatGaugeValues(g: ResourceGauge): string {
+  if (g.unit === 'bytes') {
+    const cur = formatBytes(g.currentValue)
+    return g.limitValue ? `${cur} / ${formatBytes(g.limitValue)}` : cur
+  }
+  if (g.unit === 'percent') {
+    return g.usagePercent !== null ? `${g.usagePercent.toFixed(1)}%` : 'Calculando…'
+  }
+  return g.limitValue ? `${Math.round(g.currentValue)} / ${Math.round(g.limitValue)}` : `${Math.round(g.currentValue)}`
+}
+
+function gaugeTone(status: ResourceGauge['status']): 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'critical') return 'danger'
+  if (status === 'warning') return 'warning'
+  if (status === 'ok') return 'success'
+  return 'info'
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -186,7 +324,7 @@ function startPolling() {
       }
       if (!status.isRunning) {
         stopPolling()
-        await loadBackups()
+        await Promise.all([loadBackups(), loadRuns()])
         if (status.lastOutcome === 'completed') {
           feedback.value = { tone: 'success', text: 'Respaldo completado y verificado correctamente.' }
         } else if (status.lastOutcome === 'failed') {
@@ -219,11 +357,52 @@ async function loadBackups() {
   }
 }
 
-async function loadHealth() {
+async function loadRuns() {
+  runsLoading.value = true
+  try {
+    const range = toUtcRangeIso(runsDate.value)
+    const data = await getBackupRuns({
+      page: runsPage.value,
+      pageSize: runsPageSize.value,
+      scope: runsScope.value || undefined,
+      status: runsStatus.value || undefined,
+      search: runsSearch.value || undefined,
+      from: range.from,
+      to: range.to,
+    })
+    runsItems.value = data.items
+    runsTotalCount.value = data.totalItems
+  } catch {
+    runsItems.value = []
+    runsTotalCount.value = 0
+  } finally {
+    runsLoading.value = false
+  }
+}
+
+async function loadResources(forceRefresh = false) {
+  resourcesLoading.value = true
+  try {
+    const snap = await getSystemResources(forceRefresh)
+    resources.value = snap
+    const alertMap: Record<string, 'warning' | 'critical'> = {}
+    for (const alert of snap.activeAlerts) {
+      alertMap[alert.code] = alert.severity
+    }
+    setSystemAlertCodes(alertMap)
+  } catch {
+    // Error manejado junto a health
+  } finally {
+    resourcesLoading.value = false
+  }
+}
+
+async function loadHealth(forceRefresh = false) {
   healthLoading.value = true
   healthError.value = ''
   try {
-    health.value = await getSystemHealth()
+    const [h] = await Promise.all([getSystemHealth(), loadResources(forceRefresh)])
+    health.value = h
   } catch (err) {
     healthError.value = problemMessage(err, 'No se pudo consultar la salud del sistema.')
   } finally {
@@ -245,14 +424,36 @@ async function loadMaintenance() {
 
 async function refreshActiveTab() {
   feedback.value = null
-  if (activeTab.value === 'backups') await loadBackups()
-  else if (activeTab.value === 'health') await loadHealth()
-  else await loadMaintenance()
+  if (activeTab.value === 'backups') {
+    await Promise.all([loadBackups(), loadRuns(), loadResources(true)])
+  } else if (activeTab.value === 'health') {
+    await loadHealth(true)
+  } else {
+    await loadMaintenance()
+  }
+}
+
+function resetArtifactFilters() {
+  kindFilter.value = 'all'
+  sourceFilter.value = 'all'
+  artifactSearch.value = ''
+  artifactDate.value = { preset: 'all', from: '', to: '' }
+  artifactPage.value = 1
+}
+
+function resetRunsFilters() {
+  runsScope.value = ''
+  runsStatus.value = ''
+  runsSearch.value = ''
+  runsDate.value = { preset: 'all', from: '', to: '' }
+  runsPage.value = 1
+  void loadRuns()
 }
 
 function openCreateDialog() {
   createScope.value = backups.value?.tools.pgDumpAvailable ? 'full' : 'storage'
   createNotes.value = ''
+  createForce.value = false
   createDialogOpen.value = true
 }
 
@@ -260,13 +461,14 @@ async function handleCreateBackup() {
   createSubmitting.value = true
   feedback.value = null
   try {
-    const status = await startBackup(createScope.value, createNotes.value)
+    const status = await startBackup(createScope.value, createNotes.value, createForce.value)
     if (backups.value) {
       backups.value = { ...backups.value, jobStatus: status }
     }
     createDialogOpen.value = false
     feedback.value = { tone: 'info', text: 'Respaldo iniciado en segundo plano.' }
     startPolling()
+    void loadRuns()
   } catch (err) {
     feedback.value = { tone: 'danger', text: problemMessage(err, 'No se pudo iniciar el respaldo.') }
   } finally {
@@ -365,11 +567,28 @@ async function confirmPurge() {
       tone: 'success',
       text: `Purga aplicada: ${result.affectedFilesCount} archivo(s) eliminados (${formatBytes(result.freedBytes)} liberados).`,
     }
-    await loadBackups()
+    await Promise.all([loadBackups(), loadResources(true)])
   } catch (err) {
     feedback.value = { tone: 'danger', text: problemMessage(err, 'No se pudo ejecutar la purga.') }
   } finally {
     purgeLoading.value = false
+  }
+}
+
+async function handleClearCache() {
+  clearCacheLoading.value = true
+  feedback.value = null
+  try {
+    const res = await clearSystemCache()
+    feedback.value = {
+      tone: 'success',
+      text: `Caché compactada y GC ejecutado: ${formatBytes(res.workingSetBeforeBytes)} → ${formatBytes(res.workingSetAfterBytes)} (${formatBytes(res.freedBytes)} liberados).`,
+    }
+    await loadResources(true)
+  } catch (err) {
+    feedback.value = { tone: 'danger', text: problemMessage(err, 'No se pudo liberar la caché.') }
+  } finally {
+    clearCacheLoading.value = false
   }
 }
 
@@ -408,17 +627,47 @@ async function confirmRevokeSessions() {
   }
 }
 
+// Reset de página al cambiar filtros locales
+watch([kindFilter, sourceFilter, artifactSearch, artifactDate], () => {
+  artifactPage.value = 1
+}, { deep: true })
+
+watch(locksSearch, () => { locksPage.value = 1 })
+watch(tablesSearch, () => { tablesPage.value = 1 })
+watch([migrationsSearch, migrationsDate], () => { migrationsPage.value = 1 }, { deep: true })
+
+// Recarga en servidor para historial de ejecuciones
+watch([runsPage, runsPageSize], () => { void loadRuns() })
+watch([runsScope, runsStatus, runsDate], () => {
+  runsPage.value = 1
+  void loadRuns()
+}, { deep: true })
+watch(runsSearch, () => {
+  if (runsDebounce) clearTimeout(runsDebounce)
+  runsDebounce = setTimeout(() => {
+    runsPage.value = 1
+    void loadRuns()
+  }, 280)
+})
+
 watch(activeTab, (tab) => {
   if (tab === 'health' && !health.value) void loadHealth()
   if (tab === 'maintenance' && !maintenance.value) void loadMaintenance()
 })
 
+onRealtimeEvent((event) => {
+  if (event.eventType === 'system.resource_alert') {
+    void loadResources(true)
+  }
+})
+
 onMounted(() => {
-  void loadBackups()
+  void Promise.all([loadBackups(), loadRuns(), loadResources()])
 })
 
 onBeforeUnmount(() => {
   stopPolling()
+  if (runsDebounce) clearTimeout(runsDebounce)
 })
 </script>
 
@@ -427,7 +676,7 @@ onBeforeUnmount(() => {
     <div class="system-page">
       <UiPageHeader
         title="Sistema y Respaldos"
-        description="Gestión de respaldos PostgreSQL y expedientes, observabilidad de infraestructura y mantenimiento seguro."
+        description="Gestión de respaldos PostgreSQL y expedientes, monitoreo de límites de hardware, alertas y mantenimiento seguro."
       >
         <div class="header-actions">
           <UiButton variant="secondary" size="sm" @click="refreshActiveTab">
@@ -443,6 +692,27 @@ onBeforeUnmount(() => {
           </UiButton>
         </div>
       </UiPageHeader>
+
+      <!-- Banner global de alertas de hardware si hay recursos cerca del límite -->
+      <UiAlert
+        v-if="resources && resources.activeAlerts.length > 0"
+        :tone="resources.activeAlerts.some((a) => a.severity === 'critical') ? 'danger' : 'warning'"
+        :title="`${resources.activeAlerts.length} alerta(s) activa(s) de recursos de hardware`"
+      >
+        <div class="global-alert-row">
+          <span>
+            {{ resources.activeAlerts.map((a) => `${a.resource}: ${a.usagePercent.toFixed(1)}%`).join(' · ') }}
+          </span>
+          <UiButton
+            v-if="activeTab !== 'health'"
+            variant="secondary"
+            size="sm"
+            @click="activeTab = 'health'"
+          >
+            Ver plan de contingencia
+          </UiButton>
+        </div>
+      </UiAlert>
 
       <div class="tabs-bar" role="tablist" aria-label="Secciones de administración del sistema">
         <button
@@ -463,7 +733,13 @@ onBeforeUnmount(() => {
           :aria-selected="activeTab === 'health'"
           @click="activeTab = 'health'"
         >
-          Salud e Infraestructura
+          Salud y Recursos
+          <UiBadge
+            v-if="resources && resources.activeAlerts.length > 0"
+            :tone="resources.activeAlerts.some((a) => a.severity === 'critical') ? 'danger' : 'warning'"
+          >
+            {{ resources.activeAlerts.length }}
+          </UiBadge>
         </button>
         <button
           type="button"
@@ -498,7 +774,7 @@ onBeforeUnmount(() => {
           title="pg_dump no detectado en este entorno"
         >
           Solo se podrán generar respaldos de expedientes (storage) hasta instalar
-          <code>postgresql19-client</code> o definir <code>Backups:PgBinPath</code>.
+          <code>pg_dump</code> o definir <code>Backups:PgBinPath</code>.
         </UiAlert>
 
         <div v-if="backups" class="kpi-grid">
@@ -540,21 +816,33 @@ onBeforeUnmount(() => {
                 Directorio activo: <code>{{ backups?.tools.backupsRootPath || '—' }}</code>
               </p>
             </div>
-            <div class="toolbar-controls">
-              <select v-model="kindFilter" class="control-select" aria-label="Filtrar por tipo">
-                <option value="all">Todos los tipos</option>
-                <option value="logical">Base de datos (.dump)</option>
-                <option value="storage">Expedientes (.tar.gz)</option>
-              </select>
-              <select v-model="sourceFilter" class="control-select" aria-label="Filtrar por origen">
-                <option value="all">Todos los orígenes</option>
-                <option value="ui">Generados en UI</option>
-                <option value="cli">Generados por CLI / Cron</option>
-              </select>
-              <UiButton variant="secondary" size="sm" @click="openPurgeDialog">
-                Purgar antiguos
-              </UiButton>
-            </div>
+            <UiButton variant="secondary" size="sm" @click="openPurgeDialog">
+              Purgar antiguos
+            </UiButton>
+          </div>
+
+          <div class="filters-bar">
+            <input
+              v-model="artifactSearch"
+              type="search"
+              class="control-input filter-search"
+              placeholder="Buscar archivo, nota o usuario…"
+              aria-label="Buscar respaldo"
+            />
+            <select v-model="kindFilter" class="control-select" aria-label="Filtrar por tipo">
+              <option value="all">Todos los tipos</option>
+              <option value="logical">Base de datos (.dump)</option>
+              <option value="storage">Expedientes (.tar.gz)</option>
+            </select>
+            <select v-model="sourceFilter" class="control-select" aria-label="Filtrar por origen">
+              <option value="all">Todos los orígenes</option>
+              <option value="ui">Generados en UI</option>
+              <option value="cli">Generados por CLI / Cron</option>
+            </select>
+            <SystemDateFilter v-model="artifactDate" label="Fecha de respaldo" />
+            <UiButton variant="secondary" size="sm" @click="resetArtifactFilters">
+              Limpiar
+            </UiButton>
           </div>
 
           <div class="table-wrap">
@@ -574,12 +862,12 @@ onBeforeUnmount(() => {
                 <tr v-if="backupsLoading && !backups">
                   <td colspan="7" class="empty-cell">Cargando respaldos…</td>
                 </tr>
-                <tr v-else-if="filteredArtifacts.length === 0">
+                <tr v-else-if="pagedArtifacts.length === 0">
                   <td colspan="7" class="empty-cell">
                     No hay archivos de respaldo que coincidan con el filtro actual.
                   </td>
                 </tr>
-                <tr v-for="item in filteredArtifacts" :key="`${item.kind}:${item.fileName}`">
+                <tr v-for="item in pagedArtifacts" :key="`${item.kind}:${item.fileName}`">
                   <td>
                     <div class="file-name">{{ item.fileName }}</div>
                     <div v-if="item.notes" class="file-note">{{ item.notes }}</div>
@@ -632,17 +920,50 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
           </div>
+
+          <SystemTablePagination
+            v-model:page="artifactPage"
+            v-model:page-size="artifactPageSize"
+            :total-items="filteredArtifacts.length"
+          />
         </UiCard>
 
-        <UiCard v-if="backups && backups.recentRuns.length > 0">
+        <UiCard>
           <div class="section-toolbar">
             <div>
               <h2 class="section-title">Historial de ejecuciones desde la interfaz</h2>
               <p class="section-subtitle">
-                Trazabilidad persistida en <code>system_backup_runs</code> y auditada en <code>audit_logs</code>.
+                Trazabilidad paginada desde <code>system_backup_runs</code> y auditada en <code>audit_logs</code>.
               </p>
             </div>
           </div>
+
+          <div class="filters-bar">
+            <input
+              v-model="runsSearch"
+              type="search"
+              class="control-input filter-search"
+              placeholder="Buscar usuario, archivo o nota…"
+              aria-label="Buscar ejecución"
+            />
+            <select v-model="runsScope" class="control-select" aria-label="Filtrar por alcance">
+              <option value="">Todos los alcances</option>
+              <option value="full">Completo</option>
+              <option value="database">Base de datos</option>
+              <option value="storage">Expedientes</option>
+            </select>
+            <select v-model="runsStatus" class="control-select" aria-label="Filtrar por estado">
+              <option value="">Todos los estados</option>
+              <option value="completed">Completado</option>
+              <option value="running">En ejecución</option>
+              <option value="failed">Fallido</option>
+            </select>
+            <SystemDateFilter v-model="runsDate" label="Fecha de ejecución" />
+            <UiButton variant="secondary" size="sm" @click="resetRunsFilters">
+              Limpiar
+            </UiButton>
+          </div>
+
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -657,7 +978,13 @@ onBeforeUnmount(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="run in backups.recentRuns" :key="run.id">
+                <tr v-if="runsLoading && runsItems.length === 0">
+                  <td colspan="7" class="empty-cell">Cargando historial…</td>
+                </tr>
+                <tr v-else-if="runsItems.length === 0">
+                  <td colspan="7" class="empty-cell">No hay ejecuciones registradas para este filtro.</td>
+                </tr>
+                <tr v-for="run in runsItems" :key="run.id">
                   <td>#{{ run.id }}</td>
                   <td>{{ scopeLabel(run.scope) }}</td>
                   <td>
@@ -684,12 +1011,128 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
           </div>
+
+          <SystemTablePagination
+            v-model:page="runsPage"
+            v-model:page-size="runsPageSize"
+            :total-items="runsTotalCount"
+          />
         </UiCard>
       </section>
 
-      <!-- ================= PESTAÑA 2: SALUD ================= -->
-      <section v-else-if="activeTab === 'health'" class="tab-panel" aria-label="Salud e Infraestructura">
+      <!-- ================= PESTAÑA 2: SALUD Y RECURSOS ================= -->
+      <section v-else-if="activeTab === 'health'" class="tab-panel" aria-label="Salud y Recursos">
         <UiAlert v-if="healthError" tone="danger">{{ healthError }}</UiAlert>
+
+        <!-- Monitor de Hardware y Límites de Contenedores -->
+        <UiCard v-if="resources">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Recursos de Hardware y Límites de Contenedores</h2>
+              <p class="section-subtitle">
+                Fuente: <strong>{{ resources.sourceMode }}</strong> · Última muestra:
+                {{ formatDate(resources.sampledAtUtc) }}
+              </p>
+            </div>
+            <div class="toolbar-controls">
+              <UiBadge :tone="resources.activeAlerts.length === 0 ? 'success' : 'danger'">
+                {{ resources.activeAlerts.length === 0 ? 'Dentro de límites' : `${resources.activeAlerts.length} alerta(s)` }}
+              </UiBadge>
+              <UiButton variant="secondary" size="sm" :loading="resourcesLoading" @click="loadResources(true)">
+                Muestrear ahora
+              </UiButton>
+            </div>
+          </div>
+
+          <div class="gauges-grid">
+            <div v-for="g in resources.gauges" :key="g.code" class="gauge-card">
+              <div class="gauge-head">
+                <span class="gauge-label">{{ g.label }}</span>
+                <UiBadge :tone="gaugeTone(g.status)">
+                  {{ g.usagePercent !== null ? `${g.usagePercent.toFixed(1)}%` : 'N/A' }}
+                </UiBadge>
+              </div>
+              <div class="gauge-bar-track" role="progressbar" :aria-valuenow="g.usagePercent ?? 0" aria-valuemin="0" aria-valuemax="100">
+                <div
+                  class="gauge-bar-fill"
+                  :class="`fill--${g.status}`"
+                  :style="{ width: `${Math.min(100, Math.max(0, g.usagePercent ?? 0))}%` }"
+                />
+              </div>
+              <div class="gauge-meta">
+                <strong>{{ formatGaugeValues(g) }}</strong>
+                <span class="muted">Warn {{ g.warningThresholdPercent }}% · Crit {{ g.criticalThresholdPercent }}%</span>
+              </div>
+              <div class="gauge-detail">{{ g.detail }}</div>
+            </div>
+          </div>
+
+          <!-- Contenedores adicionales desde Prometheus si está activo -->
+          <div v-if="resources.externalContainers.length > 0" class="ext-containers">
+            <h3 class="sub-heading">Contenedores detectados vía Prometheus</h3>
+            <div class="ext-grid">
+              <div v-for="c in resources.externalContainers" :key="c.containerName" class="ext-pill">
+                <code>{{ c.containerName }}</code>
+                <span>{{ formatBytes(c.memoryUsageBytes) }} / {{ formatBytes(c.memoryLimitBytes) }}</span>
+                <UiBadge :tone="c.status === 'critical' ? 'danger' : c.status === 'warning' ? 'warning' : 'success'">
+                  {{ c.memoryPercent !== null ? `${c.memoryPercent.toFixed(1)}%` : '—' }}
+                </UiBadge>
+              </div>
+            </div>
+          </div>
+        </UiCard>
+
+        <!-- Plan de Contingencia y Mitigación -->
+        <UiCard v-if="resources">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Plan de Contingencia ante Saturación de Límites</h2>
+              <p class="section-subtitle">
+                Auto-protección activa: bloquea respaldos pesados si RAM &ge; 90%, PIDs &ge; 85% o disco libre &lt; 500 MB.
+              </p>
+            </div>
+            <div class="toolbar-controls">
+              <UiButton variant="secondary" size="sm" :loading="clearCacheLoading" @click="handleClearCache">
+                Liberar caché / GC
+              </UiButton>
+              <UiButton variant="secondary" size="sm" @click="activeTab = 'backups'; openPurgeDialog()">
+                Purgar respaldos
+              </UiButton>
+              <UiButton variant="danger" size="sm" @click="revokeDialogOpen = true">
+                Cerrar sesiones
+              </UiButton>
+            </div>
+          </div>
+
+          <UiAlert v-if="resources.backupGuardBlocked" tone="danger" title="Auto-protección anti-OOM activada">
+            {{ resources.backupGuardReason }}
+          </UiAlert>
+
+          <div v-if="resources.activeAlerts.length > 0" class="alerts-list">
+            <div v-for="alert in resources.activeAlerts" :key="alert.code" class="alert-plan-item">
+              <div class="alert-plan-head">
+                <strong>{{ alert.title }}</strong>
+                <UiBadge :tone="alert.severity === 'critical' ? 'danger' : 'warning'">
+                  {{ alert.severity === 'critical' ? 'Crítico' : 'Preventivo' }} ({{ alert.usagePercent.toFixed(1) }}%)
+                </UiBadge>
+              </div>
+              <p class="muted">{{ alert.message }}</p>
+              <ul class="action-steps">
+                <li v-for="step in alert.recommendedActions" :key="step">{{ step }}</li>
+              </ul>
+            </div>
+          </div>
+
+          <details class="contingency-guide">
+            <summary>Ver procedimiento de escalamiento de hardware en servidor (.env + sspp-ctl.sh)</summary>
+            <ol class="guide-steps">
+              <li>Edita <code>.env</code> en el servidor e incrementa el recurso saturado: <code>BACKEND_MEMORY_LIMIT=768M</code> (o <code>1G</code>), <code>BACKEND_CPU_LIMIT=1.5</code>, <code>BACKEND_PIDS_LIMIT=256</code>.</li>
+              <li>Ejecuta <code>bash scripts/sspp-ctl.sh</code> y selecciona la <strong>opción 6 (Iniciar / Reiniciar contenedores)</strong> → <code>up -d</code> para aplicar los nuevos límites sin perder datos.</li>
+              <li>Verifica el consumo actualizado con la <strong>opción 8 (monitor-containers)</strong> o pulsando <em>Muestrear ahora</em> arriba.</li>
+            </ol>
+          </details>
+        </UiCard>
+
         <p v-if="healthLoading && !health" class="muted">Consultando estado de infraestructura…</p>
 
         <div v-if="health" class="health-grid">
@@ -887,9 +1330,18 @@ onBeforeUnmount(() => {
               <h2 class="section-title">Revisores activos en tiempo real (SignalR)</h2>
               <p class="section-subtitle">Documentos con bloqueo de revisión abierto actualmente.</p>
             </div>
-            <UiBadge tone="info">{{ maintenance.activeReviewLocks.length }} activo(s)</UiBadge>
+            <div class="toolbar-controls">
+              <input
+                v-model="locksSearch"
+                type="search"
+                class="control-input"
+                placeholder="Filtrar revisor o trámite…"
+                aria-label="Filtrar revisores activos"
+              />
+              <UiBadge tone="info">{{ filteredLocks.length }} activo(s)</UiBadge>
+            </div>
           </div>
-          <div v-if="maintenance.activeReviewLocks.length > 0" class="table-wrap">
+          <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
@@ -900,7 +1352,10 @@ onBeforeUnmount(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="l in maintenance.activeReviewLocks" :key="l.documentId">
+                <tr v-if="pagedLocks.length === 0">
+                  <td colspan="4" class="empty-cell">No hay revisiones documentales abiertas que coincidan.</td>
+                </tr>
+                <tr v-for="l in pagedLocks" :key="l.documentId">
                   <td>#{{ l.documentId }}</td>
                   <td>{{ l.tramiteType }}</td>
                   <td>{{ l.reviewerName }}</td>
@@ -909,12 +1364,25 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
           </div>
-          <p v-else class="muted">No hay revisiones documentales abiertas en este momento.</p>
+          <SystemTablePagination
+            v-model:page="locksPage"
+            v-model:page-size="locksPageSize"
+            :total-items="filteredLocks.length"
+          />
         </UiCard>
 
         <div v-if="maintenance" class="maintenance-grid">
           <UiCard>
-            <h2 class="section-title">Tablas más grandes en PostgreSQL</h2>
+            <div class="section-toolbar">
+              <h2 class="section-title">Tablas en PostgreSQL (por tamaño)</h2>
+              <input
+                v-model="tablesSearch"
+                type="search"
+                class="control-input"
+                placeholder="Buscar tabla…"
+                aria-label="Buscar tabla PostgreSQL"
+              />
+            </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
@@ -925,7 +1393,10 @@ onBeforeUnmount(() => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="t in maintenance.topTables" :key="t.tableName">
+                  <tr v-if="pagedTables.length === 0">
+                    <td colspan="3" class="empty-cell">Sin tablas coincidentes.</td>
+                  </tr>
+                  <tr v-for="t in pagedTables" :key="t.tableName">
                     <td><code>{{ t.tableName }}</code></td>
                     <td>{{ t.estimatedRows.toLocaleString('es-MX') }}</td>
                     <td>{{ formatBytes(t.totalBytes) }}</td>
@@ -933,34 +1404,58 @@ onBeforeUnmount(() => {
                 </tbody>
               </table>
             </div>
+            <SystemTablePagination
+              v-model:page="tablesPage"
+              v-model:page-size="tablesPageSize"
+              :total-items="filteredTables.length"
+            />
           </UiCard>
 
           <UiCard>
-            <h2 class="section-title">Migraciones SQL aplicadas</h2>
+            <div class="section-toolbar">
+              <h2 class="section-title">Migraciones SQL aplicadas</h2>
+            </div>
             <p v-if="!maintenance.schemaMigrationsTableExists" class="muted">
               La tabla <code>schema_migrations</code> no existe aún en esta base de datos.
             </p>
-            <div v-else class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Archivo</th>
-                    <th>Aplicada</th>
-                    <th>Por</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-if="maintenance.migrations.length === 0">
-                    <td colspan="3" class="empty-cell">Sin migraciones registradas.</td>
-                  </tr>
-                  <tr v-for="m in maintenance.migrations" :key="m.filename">
-                    <td><code>{{ m.filename }}</code></td>
-                    <td>{{ formatDate(m.appliedAt) }}</td>
-                    <td>{{ m.appliedBy }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <template v-else>
+              <div class="filters-bar">
+                <input
+                  v-model="migrationsSearch"
+                  type="search"
+                  class="control-input filter-search"
+                  placeholder="Buscar archivo o usuario…"
+                  aria-label="Buscar migración"
+                />
+                <SystemDateFilter v-model="migrationsDate" label="Fecha de migración" />
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Archivo</th>
+                      <th>Aplicada</th>
+                      <th>Por</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-if="pagedMigrations.length === 0">
+                      <td colspan="3" class="empty-cell">Sin migraciones que coincidan con el filtro.</td>
+                    </tr>
+                    <tr v-for="m in pagedMigrations" :key="m.filename">
+                      <td><code>{{ m.filename }}</code></td>
+                      <td>{{ formatDate(m.appliedAt) }}</td>
+                      <td>{{ m.appliedBy }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <SystemTablePagination
+                v-model:page="migrationsPage"
+                v-model:page-size="migrationsPageSize"
+                :total-items="filteredMigrations.length"
+              />
+            </template>
           </UiCard>
         </div>
       </section>
@@ -969,6 +1464,10 @@ onBeforeUnmount(() => {
     <!-- ================= MODALES ================= -->
     <UiDialog v-model="createDialogOpen" title="Generar nuevo respaldo" size="md">
       <form class="dialog-form" @submit.prevent="handleCreateBackup">
+        <UiAlert v-if="resources?.backupGuardBlocked" tone="warning" title="Recursos cerca del límite">
+          {{ resources.backupGuardReason }}
+        </UiAlert>
+
         <label class="form-field">
           <span>Alcance del respaldo</span>
           <select v-model="createScope" class="control-select">
@@ -995,9 +1494,19 @@ onBeforeUnmount(() => {
           />
         </label>
 
+        <label v-if="resources?.backupGuardBlocked" class="force-check">
+          <input v-model="createForce" type="checkbox" />
+          <span>Forzar respaldo ignorando el bloqueo preventivo de recursos</span>
+        </label>
+
         <div class="dialog-actions">
           <UiButton variant="secondary" @click="createDialogOpen = false">Cancelar</UiButton>
-          <UiButton type="submit" variant="primary" :loading="createSubmitting">
+          <UiButton
+            type="submit"
+            variant="primary"
+            :disabled="resources?.backupGuardBlocked && !createForce"
+            :loading="createSubmitting"
+          >
             Iniciar respaldo
           </UiButton>
         </div>
@@ -1173,6 +1682,14 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
+.global-alert-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .tabs-bar {
   display: flex;
   gap: 4px;
@@ -1181,6 +1698,9 @@ onBeforeUnmount(() => {
 }
 
 .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 10px 16px;
   border: none;
   border-bottom: 2px solid transparent;
@@ -1213,6 +1733,143 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.gauges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.gauge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border-light);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.gauge-head,
+.gauge-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.gauge-label {
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.gauge-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-gray-100, rgba(148, 163, 184, 0.25));
+  overflow: hidden;
+}
+
+.gauge-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+
+.fill--ok {
+  background: var(--color-success, #15803d);
+}
+
+.fill--warning {
+  background: var(--color-warning, #d97706);
+}
+
+.fill--critical {
+  background: var(--color-danger, #dc2626);
+}
+
+.fill--unknown {
+  background: var(--color-text-muted);
+}
+
+.gauge-detail {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.ext-containers {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.sub-heading {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.ext-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ext-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-size: 0.84rem;
+}
+
+.alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.alert-plan-item {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.alert-plan-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.action-steps,
+.guide-steps {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.contingency-guide {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-light);
+  font-size: 0.88rem;
+}
+
+.contingency-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
 .health-grid,
 .maintenance-grid {
   display: grid;
@@ -1243,11 +1900,21 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
-.toolbar-controls {
+.toolbar-controls,
+.filters-bar {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.filters-bar {
+  margin-bottom: 12px;
+}
+
+.filter-search {
+  min-width: 210px;
+  flex: 1 1 220px;
 }
 
 .control-select,
@@ -1393,6 +2060,14 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 0.88rem;
   font-weight: 600;
+}
+
+.force-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--color-danger, #b91c1c);
 }
 
 .dialog-actions {
